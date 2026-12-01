@@ -1,4 +1,4 @@
 {
-  "qwen": "runs/qwen25_05b_financial_lora/run_20261201_180835_273319",
-  "pythia": "runs/pythia_410m_financial_lora/run_20261201_180921_464982"
+  "qwen": "runs/qwen25_05b_financial_lora/run_20261201_200809_689309",
+  "pythia": "runs/pythia_410m_financial_lora/run_20261201_205212_253329"
 }

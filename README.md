@@ -111,6 +111,35 @@ with different settings need a new filename and matching config paths.
 
 ## 5. Train the models
 
+To automate suite creation, data preparation, and training for **all three sizes**:
+
+```bash
+bash scripts/run_all_training.sh --dry-run
+bash scripts/run_all_training.sh --smoke
+bash scripts/run_all_training.sh
+```
+
+Run these as separate choices: dry-run previews commands, smoke uses two training
+steps per model, and the full run uses each LoRA config's budget (large uses one
+epoch) and the scratch presets' budgets. Smoke still prepares the full requested
+data sizes. Add `--download` if the raw corpus is missing, or `--device mps` to
+require the Apple GPU. NVIDIA multi-GPU example:
+
+```bash
+bash scripts/run_all_training.sh --device cuda --gpus 2 --grad-accum 4
+```
+
+The script freezes all suites before sampling any size, trains jobs sequentially,
+and stops on errors. Existing samples must pass the expanded suite exclusions;
+if they do not, use new sample/config paths rather than disabling the audit.
+Per-device microbatch defaults to 1 and accumulation to 8. Use `--batch-size`,
+`--grad-accum`, or `--scratch-steps` to override. Scratch context is set to 512
+for later shared evaluation. It leaves precision at the trainers' defaults.
+Outputs are grouped under `runs/batch_<id>/<size>/<model>/`, the console log under
+`logs/batch_<id>/`, and explicit `evaluation_runs.json` manifests are written for
+each size after all training succeeds. Pass those manifests to the evaluator;
+the script does not launch evaluation or replace the default run manifest.
+
 Run jobs sequentially on one device. Outputs use separate timestamped directories
 under `runs/`. Downloaded Hugging Face weights are cached automatically; optionally
 prefetch them first:

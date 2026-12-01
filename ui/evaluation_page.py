@@ -55,7 +55,7 @@ def launch_evaluation(selected, suite_path, device, context):
         raise ValueError("Frozen evaluation suite was modified.")
     audit_suite(suite, excluded)
     stamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S_%f")
-    manifest = ROOT / "logs/ui_jobs" / f"financial_runs_{stamp}.json"
+    manifest = ROOT / "logs/ui_jobs/manifests" / f"financial_runs_{stamp}.json"
     write_json(manifest, selected)
     argv = [sys.executable, "-u", str(ROOT / "scripts/evaluate_models.py"),
             "--runs", str(manifest), "--suite", str(suite_path.resolve()),

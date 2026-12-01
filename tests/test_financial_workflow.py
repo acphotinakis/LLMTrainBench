@@ -52,6 +52,16 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(controls.call_args.args[1][0], "scripts/prepare_data.py")
             self.assertIn("--hdf5-dir", controls.call_args.args[1])
 
+    def test_active_jobs_ignores_non_job_manifests(self):
+        import json
+        import tempfile
+        from ui import jobs
+
+        with tempfile.TemporaryDirectory() as tmp, patch("ui.jobs.JOB_DIR", tmp):
+            Path(tmp, "financial_runs_123.json").write_text(json.dumps({"qwen": "runs/qwen/run_1"}))
+            self.assertEqual(jobs.active_jobs(), [])
+            self.assertIsNone(jobs.gpu_busy())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -167,7 +167,7 @@ def gpu_busy() -> str | None:
         if not fn.endswith(".json"):
             continue
         rec = read_registry(fn[:-5])
-        if rec and rec.get("kind") == "gpu" and _alive(rec["pid"]):
+        if rec and "pid" in rec and "job_id" in rec and rec.get("kind") == "gpu" and _alive(rec["pid"]):
             return rec["job_id"]
     return None
 
@@ -179,7 +179,7 @@ def active_jobs() -> list[dict]:
     for fn in sorted(os.listdir(JOB_DIR)):
         if fn.endswith(".json"):
             rec = read_registry(fn[:-5])
-            if rec:
+            if rec and "pid" in rec and "job_id" in rec:
                 rec["live"] = _alive(rec["pid"])
                 out.append(rec)
     return out
