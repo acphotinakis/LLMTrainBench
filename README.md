@@ -1,5 +1,7 @@
 # LLM Flow
 
+[![AI Ready](https://img.shields.io/badge/AI--Ready-yes-brightgreen?style=flat)](https://github.com/johnpapa/ai-ready)
+
 LLM Flow is an MGIS 489 project exploring how a language model trained from scratch compares with open-source models adapted to the same financial text corpus. The current implementation uses Python and PyTorch, with local training on an Apple Silicon MacBook Pro with 48 GB of unified memory.
 
 The repository includes data preparation, classic and modern transformer architectures, checkpoint management, training diagnostics, and modules for post-training and inference. Scratch-model training is underway. Adapting open-source models and completing a shared evaluation are the next steps; comparative results are not yet available.
@@ -18,12 +20,13 @@ Adaptation to raw corpus text is continued pretraining; supervised instruction t
 Run commands from the repository root using Python 3.11 or newer.
 
 ```bash
-python3 -m venv .venv
+uv sync
 source .venv/bin/activate
-python -m pip install torch numpy h5py tiktoken tqdm jaxtyping pyarrow requests
 ```
 
-These dependencies cover the data preparation and scratch-training commands below. Additional features may require `datasets`, `transformers`, `pandas`, or `streamlit`. The current `pyproject.toml` does not declare all training dependencies or the `train`/`ui` extras mentioned in older guides.
+The project runs scripts directly rather than installing a `llm_flow` package. Dependencies include the scratch-training stack, PEFT, and Accelerate. Add dependencies with `uv add PACKAGE`; use `uv run python SCRIPT.py` to select the project environment explicitly. A uv environment need not contain pip, so a bare `pip3` may resolve to system Python. Use `uv sync --extra eval` for local harness evaluation, `--extra ui` for Streamlit, or `--extra cuda` for Linux bitsandbytes. The older `train` extra is not defined.
+
+For pretrained-model LoRA on your Mac and shared dataset preparation, follow the [local training guide](docs/LOCAL_TRAINING.md). It saves notebook-style run artifacts under `runs/`, supports MPS/CUDA/CPU, and excludes frozen evaluation documents before sampling.
 
 ## Prepare the data
 
@@ -116,7 +119,7 @@ python scripts/train_transformer.py --preset 77m --arch modern \
 python scripts/train_transformer.py --preset 77m --arch modern --resume latest
 ```
 
-Checkpoints include model weights, optimizer state, configuration, and training metadata. The `77m` preset's default final output is `models/77m.pt`; existing final output names are disambiguated. Use `--out-path`, `--checkpoint-dir`, or `--resume PATH` to control locations. Resume with the matching architecture and configuration.
+Checkpoints include model weights, optimizer state, configuration, and training metadata. Scratch runs now save under `runs/scratch_<arch>/run_<timestamp>/`, with final weights in `model/model.pt` and intermediate weights in `checkpoints/`. Use `--run-root` and `--run-name` to control locations. `--out-path` requests an additional final checkpoint export. Resume with the matching architecture, shared sample, and configuration; the scratch loader restarts its data order and records that limitation.
 
 ## Additional capabilities and current limits
 
@@ -143,10 +146,12 @@ docs/               Technical guides, diagrams, and sprint recaps
 data/               Local datasets, excluded from Git
 models/             Training checkpoint outputs
 logs/               Runtime logs
+runs/               Local training/evaluation artifacts, excluded from Git
 ```
 
 ## Documentation
 
+- [Local training](docs/LOCAL_TRAINING.md): shared data, MPS/CUDA LoRA, scratch run artifacts, and local evaluation
 - [Shared financial evaluation](docs/FINANCIAL_EVALUATION.md): Colab harness comparison of saved base models and adapters
 - [Sprint 2 recap](docs/SPRINT_2_RECAP.md): implementation progress and comparison plans
 - [Foundations](docs/foundations/README.md): tokenization, transformers, attention, and optimization
@@ -178,3 +183,15 @@ Open [localhost:8501](http://localhost:8501) after starting the app. The dashboa
 reads saved files and requires no GPU. See the
 [dashboard guide](docs/FINANCIAL_EVALUATION.md#local-results-dashboard) for setup
 and metric details.
+
+## Contributing
+
+1. Fork the repository and create a feature branch from `main`.
+2. Sync dependencies and run the test suite:
+
+```bash
+uv sync --extra eval --extra ui
+uv run python -m unittest discover -s tests
+```
+
+3. Review `AGENTS.md` for repository conventions, maintenance coupling, and merge boundaries before opening a pull request.
