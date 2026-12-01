@@ -5,7 +5,14 @@ import numpy as np
 import torch
 
 
-def get_batch_iterator(data_path: str, batch_size: int, context_length: int, device: str = "cpu") -> Iterator[tuple[torch.Tensor, torch.Tensor]]:
+def get_batch_iterator(
+    data_path: str,
+    batch_size: int,
+    context_length: int,
+    device: str = "cpu",
+    rank: int = 0,
+    world_size: int = 1,
+) -> Iterator[tuple[torch.Tensor, torch.Tensor]]:
     """
     Creates an iterator for generating batches of data from an HDF5 file.
 
@@ -32,6 +39,8 @@ def get_batch_iterator(data_path: str, batch_size: int, context_length: int, dev
 
         # Create an array of indices for examples and shuffle them for randomness
         example_idxs = np.arange(n_examples)
+        if world_size > 1 and n_examples >= world_size * batch_size:
+            example_idxs = example_idxs[rank::world_size]
         np.random.shuffle(example_idxs)
 
         # Initialize epoch counter and example counter
@@ -40,7 +49,7 @@ def get_batch_iterator(data_path: str, batch_size: int, context_length: int, dev
 
         while True:
             # Check if the current batch exceeds the number of available examples
-            if counter + batch_size > n_examples:
+            if counter + batch_size > len(example_idxs):
                 # Shuffle the indices again and reset the counter to 0
                 np.random.shuffle(example_idxs)
                 counter = 0

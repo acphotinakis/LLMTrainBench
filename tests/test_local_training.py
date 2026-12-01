@@ -221,6 +221,60 @@ class LocalTrainingTests(unittest.TestCase):
                 app.selectbox(key="evaluation_test").set_value("All tests").run()
                 self.assertFalse(app.exception)
 
+    def test_scratch_ddp_two_ranks_on_cpu(self):
+        import os
+        import socket
+        import subprocess
+        import sys
+
+        from src.tokenizer.bpe import BPETokenizer
+
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sample_path = root / "sample.json"
+            sample = create_sample(self.rows(), sample_path, count=10)
+            tokenizer = BPETokenizer.train("small test", 257)
+            export_hdf5(sample, root / "h5", tokenizer, tokenizer.to_dict())
+            flags = [
+                sys.executable, "scripts/train_scratch.py", "--preset", "tiny",
+                "--arch", "modern", "--device", "cpu", "--steps", "2",
+                "--batch-size", "1", "--grad-accum", "2",
+                "--train-path", str(root / "h5/train.h5"),
+                "--dev-path", str(root / "h5/val.h5"),
+                "--data-sample", str(sample_path), "--allow-no-evaluation",
+                "--sample", "", "--run-root", str(root / "runs"),
+                "--checkpoint-every", "2", "--final-eval-iters", "1",
+                "--set", "t_eval_iters=1", "--set", "n_embed=16",
+                "--set", "n_head=2", "--set", "n_blocks=1",
+                "--set", "context_length=512", "--set", "t_context_length=8",
+            ]
+            procs = []
+            for rank in range(2):
+                env = {
+                    **os.environ,
+                    "MASTER_ADDR": "127.0.0.1",
+                    "MASTER_PORT": str(port),
+                    "WORLD_SIZE": "2",
+                    "RANK": str(rank),
+                    "LOCAL_RANK": str(rank),
+                    "GLOO_SOCKET_IFNAME": "lo0",
+                }
+                procs.append(subprocess.Popen(flags, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True))
+            for rank, proc in enumerate(procs):
+                stdout, stderr = proc.communicate(timeout=30)
+                self.assertEqual(proc.returncode, 0, f"rank {rank} failed:\n{stderr}\n{stdout}")
+            runs = list((root / "runs").glob("run_*"))
+            self.assertEqual(len(runs), 1)
+            run = runs[0]
+            metrics = json.loads((run / "metrics.json").read_text())
+            self.assertEqual(metrics["training"]["training_input_tokens"], 64)
+            run_cfg = json.loads((run / "run_config.json").read_text())
+            self.assertEqual(run_cfg["config"]["world_size"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,205 +1,356 @@
 # LLM Flow
 
-[![AI Ready](https://img.shields.io/badge/AI--Ready-yes-brightgreen?style=flat)](https://github.com/johnpapa/ai-ready)
+Compare a decoder-only transformer trained from scratch with Qwen2.5, Pythia,
+and SmolLM2 adapted to the same financial documents. Adaptation uses next-token
+prediction with LoRA/QLoRA: **continued pretraining**, not instruction tuning.
+Each model uses its own tokenizer and the same document splits.
 
-LLM Flow is an MGIS 489 project exploring how a language model trained from scratch compares with open-source models adapted to the same financial text corpus. The current implementation uses Python and PyTorch, with local training on an Apple Silicon MacBook Pro with 48 GB of unified memory.
+The workflow is: **download corpus → freeze a test suite → prepare training data
+→ train models → select completed runs → evaluate → view results**.
 
-The repository includes data preparation, classic and modern transformer architectures, checkpoint management, training diagnostics, and modules for post-training and inference. Scratch-model training is underway. Adapting open-source models and completing a shared evaluation are the next steps; comparative results are not yet available.
+## 1. Set up
 
-## Project goals
-
-1. Prepare financial text with separate training and validation splits.
-2. Train our own decoder-only language model using next-token prediction.
-3. Fine-tune selected open-source models on the same underlying training data.
-4. Evaluate the models together on held-out tasks, comparing quality, training cost, inference speed, and memory use.
-
-Adaptation to raw corpus text is continued pretraining; supervised instruction tuning requires instruction/response examples. Each model will use its appropriate tokenizer with the same source-text splits. Raw per-token losses from different tokenizers will not be treated as directly comparable.
-
-## Setup
-
-Run commands from the repository root using Python 3.11 or newer.
+Use Python 3.11+ and `uv`. Run all commands from the repository root.
 
 ```bash
-uv sync
-source .venv/bin/activate
+uv sync --extra eval --extra ui
 ```
 
-The project runs scripts directly rather than installing a `llm_flow` package. Dependencies include the scratch-training stack, PEFT, and Accelerate. Add dependencies with `uv add PACKAGE`; use `uv run python SCRIPT.py` to select the project environment explicitly. A uv environment need not contain pip, so a bare `pip3` may resolve to system Python. Use `uv sync --extra eval` for local harness evaluation, `--extra ui` for Streamlit, or `--extra cuda` for Linux bitsandbytes. The older `train` extra is not defined.
-
-For pretrained-model LoRA on your Mac and shared dataset preparation, follow the [local training guide](docs/LOCAL_TRAINING.md). It saves notebook-style run artifacts under `runs/`, supports MPS/CUDA/CPU, and excludes frozen evaluation documents before sampling.
-
-## Prepare the data
-
-The downloader targets `alwaysgood/financial-english-source-corpus` on Hugging Face. It downloads Parquet shards and partitions rows into training and validation data, using a default validation ratio of 5%.
+On Linux with an NVIDIA GPU, include the CUDA extra for Qwen's NF4 quantization:
 
 ```bash
-python scripts/data_download.py
-python scripts/prepare_pretrain_data.py --split train
-python scripts/prepare_pretrain_data.py --split val
+uv sync --extra eval --extra ui --extra cuda
 ```
 
-Preprocessing uses `tiktoken`'s `r50k_base` encoding, appends end-of-text markers, and writes compressed HDF5 token streams as `uint16`. The batch loader converts sampled tokens to `torch.long` for training.
+`uv run` selects the project environment; activation and system `pip` are not
+required. Include the relevant extras when running commands below, since `uv`
+can remove optional packages omitted from a later invocation.
+
+| Device | Selection | Local LoRA precision |
+|---|---|---|
+| Apple Silicon GPU | `--device mps` | FP32, unquantized |
+| NVIDIA GPU | `--device cuda` | Native BF16, otherwise FP16 |
+| CPU | `--device cpu` | FP32, unquantized |
+
+`--device auto` selects CUDA, then MPS, then CPU. CUDA being unavailable on a Mac
+is expected; MPS uses its Apple GPU. CPU still handles loading and tokenization.
+
+## 2. Download the financial corpus
+
+```bash
+uv run python scripts/data_download.py --max_train_files 23 --workers 8
+```
+
+The source is `alwaysgood/financial-english-source-corpus`. Raw shards go to
+`data/financial-english-source-corpus/raw/`. The downloader also creates
+`partitioned/` splits; the shared-sample workflow below reads **raw/** and creates
+its own splits. Skip this step if the required raw shards already exist. Finish
+all downloads before freezing suites or sampling, since source fingerprints
+include shard names and sizes.
+
+## 3. Freeze held-out evaluation data
+
+For a fresh experiment, choose one size; the examples below use **medium**.
+These are evaluation sizes, separate from training sample sizes.
+
+| Config size | Test passages / questions | Training / validation documents | Scratch preset | LoRA budget |
+|---|---:|---:|---|---|
+| `small` | 20 / 20 | 2,850 / 150 | `tiny` | 50 optimizer steps |
+| `medium` | 200 / 100 | 28,500 / 1,500 | `13m` | 100 optimizer steps |
+| `large` | 1,000 / 500 | 285,000 / 15,000 | `77m` | 1 epoch |
+
+```bash
+uv run python scripts/build_suite.py --config configs/suites/medium.json
+```
+
+This bootstrap command creates
+`llm_flow_evaluation/suites/financial_medium_v1/{suite,freeze}.json` **before
+training**. Preparation excludes documents from every frozen suite present.
+Keep suites unchanged so all models take the same test.
+
+If models already exist, use their completed-run manifest instead of bootstrap:
+
+```bash
+uv run python scripts/build_suite.py \
+  --runs configs/experiments/evaluation_runs.json \
+  --output-dir llm_flow_evaluation/suites/financial_medium_v1 \
+  --documents 200 --questions 100 --scan-rows 300000
+```
+
+This checks training/validation overlap. Existing suites are verified, not
+replaced. If they overlap a selected run, create a new suite directory and
+reevaluate all models. Exact hashes do not detect near duplicates or original
+base-model pretraining contamination.
+
+## 4. Prepare shared training data
+
+```bash
+uv run python scripts/prepare_data.py --config configs/data/medium.json
+```
+
+Outputs:
 
 ```text
-data/financial-english-source-corpus/
-  raw/                          Downloaded Parquet shards
-  partitioned/train/            Training Parquet shards
-  partitioned/val/val.parquet    Validation rows
-  preprocessed/train.h5         Training token stream
-  preprocessed/val.h5           Validation token stream
+data/shared/financial_sample_30k_v1.json       document text, splits, hashes
+data/shared/financial_sample_30k_v1/          (same directory, without .json)
+  train.jsonl                               raw training text
+  valid.jsonl                               raw validation text
+  hdf5/train.h5                             tokens for scratch training
+  hdf5/val.h5
 ```
 
-The HDF5 paths are defaults in `config/config.py` and every preset in `config/presets.py`. Despite their historical names, `PILE_TRAIN` and `PILE_DEV` point to this financial corpus. The smaller presets also use it rather than TinyStories.
+The sample removes duplicates, unsuitable text, and frozen evaluation documents,
+then reserves 5% for validation. Fine-tuning retokenizes its text for each model;
+scratch training uses HDF5 and the matching `--data-sample` provenance.
 
-Preprocessing rewrites the corresponding HDF5 output. To train with existing files elsewhere, pass `--train-path` and `--dev-path`.
+For small or large experiments, change `medium` consistently in the suite, data,
+scratch, and fine-tuning config paths. Samples are 3k, 30k, and 300k documents.
+Large preparation uses more RAM/disk and retains sampled text in memory. Sampling
+fails if the scan budget cannot yield enough usable documents. Existing samples
+with different settings need a new filename and matching config paths.
 
-## Train a model
+## 5. Train the models
 
-Start with the modern architecture and the `77m` preset:
+Run jobs sequentially on one device. Outputs use separate timestamped directories
+under `runs/`. Downloaded Hugging Face weights are cached automatically; optionally
+prefetch them first:
 
 ```bash
-python scripts/train_scratch.py --preset 77m --arch modern
+uv run hf download Qwen/Qwen2.5-1.5B
+uv run hf download EleutherAI/pythia-410m
+uv run hf download HuggingFaceTB/SmolLM2-360M
 ```
 
-Preset names identify configurations, not guaranteed parameter counts. With the modern architecture and vocabulary size 50,304, `77m` reports **51,455,488 parameters**. It uses eight blocks, embedding width 512, sequence length 512, batch size 24, and 20,000 optimizer steps.
-
-For a smaller configuration:
+### Train our transformer from scratch
 
 ```bash
-python scripts/train_scratch.py --preset tiny --arch modern
+uv run python scripts/train_scratch.py \
+  --config configs/scratch/medium.json \
+  --steps 1000 --batch-size 4 \
+  --set context_length=512 --set t_context_length=512 \
+  --eval-every 100 --checkpoint-every 100 \
+  --final-eval-iters 20 --set t_eval_iters=20
 ```
 
-Presets: `tiny`, `student`, `small`, `13m`, `77m`, and `3b`. Select one explicitly: running without a preset uses a much larger default model.
+The context overrides make the medium model compatible with the 512-token shared
+evaluation below. Unmodified small/medium scratch configs have a 128-token model
+context; that can be too short for QA prompts. Preset names are labels, not exact
+parameter counts for every architecture; use the printed parameter count.
 
-For a memory-conscious run:
+For an end-to-end smoke test, replace `--steps 1000` with `--steps 2`, evaluation
+and checkpoint intervals with 2 and 1, and both evaluation iteration counts with
+2. Keep the 512-token context if evaluating alongside the other models.
+Two steps test execution, not language-model quality.
+
+### Adapt pretrained models
 
 ```bash
-python scripts/train_scratch.py --preset 77m --arch modern \
-  --batch-size 32 --grad-accum 1 --grad-checkpointing
+uv run --extra cuda python scripts/finetune_lora.py --config configs/experiments/medium/qwen25_15b.json
+uv run python scripts/finetune_lora.py --config configs/experiments/medium/pythia_410m.json
+uv run python scripts/finetune_lora.py --config configs/experiments/medium/smollm2_360m.json
 ```
 
-| Option | Behavior |
-|---|---|
-| `--device mps`, `cpu`, or `cuda` | Select the execution device |
-| `--batch-size N` | Sequences per microbatch |
-| `--grad-accum N` | Microbatches per optimizer update |
-| `--grad-checkpointing` | Recompute blocks during backward to reduce saved activations |
-| `--amp` | CUDA mixed precision; currently disabled on MPS and CPU |
-| `--steps N` | Total optimizer-step target |
-| `--eval-every N` | Evaluation interval |
-| `--set KEY=VALUE` | Override a configuration field; repeat as needed |
+On a Mac, the CUDA extra adds no bitsandbytes package and Qwen runs ordinary LoRA.
+On Linux CUDA, Qwen's `quantization: auto` selects NF4. Pythia/SmolLM2 use
+unquantized LoRA. Qwen 0.5B is also available via `qwen25_05b.json` in each size
+folder; it is a separate model from the notebook's current 1.5B selection.
 
-For this single-device trainer, effective batch size is `batch-size × grad-accum`. Changing it changes the training setup. Checkpointing trades computation for lower activation memory; available memory and throughput determine whether it helps.
-
-```bash
-python scripts/train_scratch.py --help
-```
-
-### Apple GPU diagnostics and profiling
-
-On Apple Silicon, `mps:0` means the model or tensor is on the GPU. `CUDA available: False` is expected because CUDA refers to NVIDIA hardware. The trainer prints the model, input, and target devices before the first training forward pass.
-
-```bash
-python scripts/train_scratch.py --preset 77m --arch modern \
-  --batch-size 32 --grad-checkpointing --grad-accum 1 --profile
-```
-
-`--profile` reports call counts, total time, mean time, and median time separately for batch loading/transfer, forward/loss, backward, gradient clipping, optimizer updates, and evaluation.
-
-Reports appear after periodic evaluation and final evaluation. They are cumulative and include startup warmup. GPU synchronization adds profiling overhead; omit `--profile` for normal training. This measures time rather than peak memory; the existing peak-VRAM reporter is CUDA-only and prints `N/A` on MPS.
-
-Evaluation runs at step zero before the progress counter advances. For `77m`, periodic evaluation performs 100 training and 100 validation forward passes, which can cause a long initial pause. Final evaluation uses 200 batches per split.
-
-### Save and resume
-
-```bash
-python scripts/train_scratch.py --preset 77m --arch modern \
-  --checkpoint-every 1000 --keep-last 3
-
-python scripts/train_scratch.py --preset 77m --arch modern --resume latest
-```
-
-Checkpoints include model weights, optimizer state, configuration, and training metadata. Scratch runs now save under `runs/scratch_<arch>/run_<timestamp>/`, with final weights in `model/model.pt` and intermediate weights in `checkpoints/`. Use `--run-root` and `--run-name` to control locations. `--out-path` requests an additional final checkpoint export. Resume with the matching architecture, shared sample, and configuration; the scratch loader restarts its data order and records that limitation.
-
-## Additional capabilities and current limits
-
-Modules and configurations are present for supervised fine-tuning, reward modeling, DPO, PPO, GRPO, LoRA, sampling, KV caching, quantization, speculative decoding, and evaluation. Their presence does not establish completed experiments or a fully connected command-line workflow.
-
-The Streamlit control panel follows the financial workflow: Home, Data, Train from scratch, Fine-tune models, Evaluate, and Financial Results. Its data and training pages launch the current local scripts with logs and stop controls. Legacy SFT/reward/RL stage pages remain in the source tree outside the active navigation; their stage definitions reference unfinished scripts. Some older tutorial pages also need updates to datasets and entry points.
-
-Existing GSM8K utilities support reasoning evaluation. The local financial evaluator compares saved scratch models and Qwen, SmolLM2, and Pythia adapters on frozen prose and extraction tasks. Scratch baselines use random initialization; adapter baselines use pretrained weights. The UI's Evaluate page launches this evaluator, and Financial Results displays its saved outputs. The separate Colab notebook supports the three pretrained model families. Broader financial reasoning tasks remain future work; implementation support does not establish a completed four-model comparison.
-
-## Repository layout
+Append these flags to any fine-tuning command for a smoke test:
 
 ```text
-config/             Python defaults, presets, and configuration loading
-configs/            Stage JSON configurations and smoke configurations
-data_loader/        HDF5 and post-training dataset loaders
-scripts/            Data preparation and available training entry points
-src/models/         Classic/modern transformers and LoRA
-src/post_training/  Fine-tuning, preference learning, RL, and evaluation
-src/inference/      Sampling, quantization, and speculative decoding
-src/tokenizer/      Tokenizer utilities and BPE
-src/optim/          Optimizers and learning-rate schedules
-ui/                 Streamlit interface under development
-docs/               Technical guides, diagrams, and sprint recaps
-data/               Local datasets, excluded from Git
-models/             Training checkpoint outputs
-logs/               Runtime logs
-runs/               Local model training artifacts, excluded from Git
-llm_flow_evaluation/ Frozen suites and saved financial evaluation results
+--max-steps 2 --eval-every 2 --save-every 1 --eval-blocks 2
 ```
 
-## Documentation
+CLI flags override config defaults. To train through a full sample, use
+`--epochs 1` instead of a fixed step budget. More documents alone do not increase
+processed tokens at fixed steps. Small/medium/large configs also change sequence
+length, LoRA rank, and budget; they are different recipes, not just data sizes.
 
-- [Local training](docs/LOCAL_TRAINING.md): shared data, MPS/CUDA LoRA, scratch run artifacts, and local evaluation
-- [Shared financial evaluation](docs/FINANCIAL_EVALUATION.md): local scratch/adapter comparison, evaluation UI, dashboard data sources, and Colab alternative
-- [Colab model comparison](docs/COLAB_MODEL_COMPARISON.md): small-model financial adaptation notebooks on Colab
+### One GPU and multiple GPUs
 
-This README describes the current scratch-training workflow.
+For **one NVIDIA GPU**, append `--device cuda` to either training command. For
+scratch mixed precision, also pass `--amp`; FP16-only GPUs need `--amp-dtype fp16`.
+For Apple GPU training, append `--device mps`. On Mac the scratch `--amp` flag is
+disabled; local PEFT training uses FP32. Scratch profiling is available with
+`--profile`, which synchronizes phases and adds overhead.
 
-## Financial evaluation dashboard
+Scratch training supports one NVIDIA GPU:
 
-The Streamlit dashboard in [ui/financial_dashboard.py](ui/financial_dashboard.py)
-explores saved results from `llm_flow_evaluation/results/`. Select an individual
-**Evaluation test** or **All tests** to aggregate results. Compare baseline and
-adapted models, inspect answers and passage scores, review evaluation time and
-memory, and export filtered results. Aggregate QA accuracy is weighted by question
-count; bits per byte is weighted by UTF-8 bytes.
+```bash
+uv run python scripts/train_scratch.py \
+  --config configs/scratch/medium.json --device cuda --amp
+```
 
-From the repository root, view saved results:
+For **multiple NVIDIA GPUs**, both scratch and LoRA trainers support
+`torchrun` / DistributedDataParallel (DDP). For example, scratch training on four
+GPUs on one machine:
+
+```bash
+uv run torchrun --standalone --nnodes=1 --nproc-per-node=4 \
+  scripts/train_scratch.py \
+  --config configs/scratch/medium.json --device cuda --amp
+```
+
+These scratch commands retain the config's 128-token context; add the context
+overrides from the scratch example above for 512-token evaluation compatibility.
+
+For LoRA on two GPUs:
+
+```bash
+nvidia-smi -L
+uv run --extra cuda torchrun --standalone --nnodes=1 --nproc-per-node=2 \
+  scripts/finetune_lora.py \
+  --config configs/experiments/medium/qwen25_15b.json \
+  --device cuda --batch-size 1 --grad-accum 4
+```
+
+Set the process count to the number of GPUs allocated on that machine. Substitute
+Pythia/SmolLM2 configs to distribute their training. Each GPU holds a replica;
+this does not pool memory. Effective batch is microbatch × accumulation × GPU
+count: `1 × 4 × 2 = 8`, matching the medium single-GPU recipe. Changing that batch
+changes optimization and tokens processed per step. This formula applies to both
+trainers; scratch `--batch-size` is also per rank.
+
+Scratch DDP uses NCCL on CUDA (`cuda:LOCAL_RANK`) or Gloo on CPU. Ranks stride
+over separate sequence indices when enough data is available; intermediate
+gradient-accumulation batches use `no_sync()`. Evaluation loss is averaged across
+ranks and token counts include all ranks. Rank zero creates the run, writes
+metrics/checkpoints, and generates samples. Checkpoints save the unwrapped model,
+with resolved run/resume state shared across ranks and process groups cleaned up
+on exit. Single-device CUDA, MPS, and CPU execution remains supported; distributed
+MPS is rejected.
+
+Two-rank CPU/Gloo scratch training is covered by tests, including one rank-zero
+run directory, recorded world size, and global token accounting. CUDA/NCCL
+multi-GPU execution has not been tested locally on macOS.
+
+**Do not launch `evaluate_models.py` with `torchrun`.** Evaluation scores models
+sequentially on one selected device. Data preparation is CPU work.
+
+## 6. Select completed runs and evaluate
+
+Copy the template, then replace every placeholder with the exact completed run
+folder printed/saved by training. Remove entries for models not yet trained.
+Copy only when creating or intentionally replacing the manifest; this command
+overwrites its previous selections.
+
+```bash
+cp configs/experiments/evaluation_runs.example.json configs/experiments/evaluation_runs.json
+```
+
+Example manifest structure (replace timestamps):
+
+```json
+{
+  "scratch": "runs/scratch_modern/run_YOUR_TIMESTAMP",
+  "qwen": "runs/qwen25_15b_financial_lora/run_YOUR_TIMESTAMP",
+  "pythia": "runs/pythia_410m_financial_lora/run_YOUR_TIMESTAMP",
+  "smollm2": "runs/smollm2_360m_financial_lora/run_YOUR_TIMESTAMP"
+}
+```
+
+The CLI uses explicit runs, not the latest run automatically. All selected runs must use the
+same source revision; use the same shared sample for controlled comparisons.
+
+```bash
+uv run --extra eval python scripts/evaluate_models.py \
+  --runs configs/experiments/evaluation_runs.json \
+  --suite llm_flow_evaluation/suites/financial_medium_v1/suite.json \
+  --device auto --context 512
+```
+
+Use `--device cuda` for one NVIDIA GPU or `--device mps` for Apple GPU. Context
+must fit every model and each QA prompt plus 48 generated tokens. The evaluator
+verifies the frozen hash and rejects training/validation overlap.
+Success prints **`Saved evaluation:`** and the results directory. A failure can
+leave partial results; check for both baseline/adapted rows per selected model.
+
+- **Bits per byte:** lower is better; scores identical prose across tokenizers.
+- **QA accuracy:** higher is better; this suite tests literal dollar-amount
+  extraction, not broad financial reasoning.
+- Scratch baseline = random initialization; adapted = trained scratch weights.
+  PEFT baseline = pretrained base; adapted = base plus adapter.
+- Raw token perplexities across different tokenizers are not directly comparable.
+  Evaluation duration/memory are not controlled inference-speed or training-cost
+  benchmarks. Use saved token counts to report training exposure.
+
+## 7. Open the UI
+
+Full workflow: Home, Data, Train from scratch, Fine-tune models, Evaluate, and
+Financial Results:
+
+```bash
+uv run --extra eval --extra ui --extra cuda python -m streamlit run ui/app.py
+```
+
+Results viewer only (no model loading or GPU required):
 
 ```bash
 uv run --extra ui python -m streamlit run ui/financial_dashboard.py
 ```
 
-To select completed runs and launch evaluation through the full control panel,
-include both dependency extras:
+Open the printed URL, normally `http://localhost:8501`. The Evaluate page launches
+background scoring; use Refresh status, inspect the log, then open Financial
+Results. The viewer reads local files; it does not sync Google Drive.
+
+| Saved location | Contents / UI use |
+|---|---|
+| `runs/<model>/run_<timestamp>/` | Training config, split manifest, metrics, logs, token counts, environment, status, checkpoints |
+| Scratch `model/` | Full `model.pt`, random-initialization weights, config, tokenizer specification |
+| Fine-tuned `adapter/` | Adapter weights/config and tokenizer; requires the recorded base model |
+| `llm_flow_evaluation/suites/<suite>/` | Frozen passages/questions and integrity hash |
+| `llm_flow_evaluation/results/run_<timestamp>/comparison.json` | Dashboard summaries and paired score changes |
+| Results `<label>_<mode>/samples.jsonl` | Answer explorer and passage BPB scores |
+| Results `evaluation_config.json` | Protocol, selected runs, revisions, device, precision |
+| `logs/ui_jobs/` | UI job records, launch manifests, process logs |
+
+CPU/MPS CUDA-memory measurements remain blank. Training alone does not create
+comparison charts; evaluation must finish first.
+
+## Colab alternative
+
+Open and run cells in order in a single NVIDIA GPU runtime; restart after package
+installation if needed, then mount Drive:
+
+- [Qwen2.5-1.5B QLoRA](notebooks/qwen25_financial_qlora_colab.ipynb)
+- [Pythia-410M LoRA](notebooks/pythia_410m_financial_lora_colab.ipynb)
+- [SmolLM2-360M LoRA](notebooks/smollm2_360m_financial_lora_colab.ipynb)
+- [Financial evaluation](notebooks/evaluate_financial_models_colab.ipynb)
+
+Training notebooks use TRL's `SFTTrainer` on raw prose; that class name does not
+make the task instruction tuning. They detect native BF16 or use FP16 and are
+not restricted to A100 by name. Pythia and SmolLM2 reuse a Drive sample cache;
+Qwen's sampling is separate. Align document splits before claiming a controlled
+comparison. The Colab evaluator covers pretrained-model pairs; use the local
+Python evaluator for scratch integration. Its pinned environment differs from
+the local harness stack. Download Drive suites/results into the corresponding
+local directories to view them in the dashboard.
+
+## Verify and preserve experiments
 
 ```bash
-uv run --extra eval --extra ui python -m streamlit run ui/app.py
+uv run --extra eval --extra ui python -m unittest discover -s tests
 ```
 
-The **Evaluate** page reads runs from `runs/` and the local run manifest, and
-suites from `llm_flow_evaluation/suites/`. Evaluation writes scores and responses
-to `llm_flow_evaluation/results/`; **Financial Results** reads those files.
-Training alone does not create dashboard scores. The viewer uses `comparison.json`
-for summaries, per-model `samples.jsonl` for answers and passage scores, and
-`evaluation_config.json` for provenance. It does not sync Hugging Face or Drive.
+Tests include tiny CPU train/save/reload/evaluation and UI checks, not full-scale
+GPU experiments. Some dashboard tests require the original downloaded pilot
+results; deleting those fixtures causes failures unrelated to training.
 
-Open [localhost:8501](http://localhost:8501) after starting the app. The dashboard
-reads saved files and requires no GPU. See the
-[dashboard guide](docs/FINANCIAL_EVALUATION.md#local-results-dashboard) for setup
-and metric details.
-
-## Contributing
-
-1. Fork the repository and create a feature branch from `main`.
-2. Sync dependencies and run the test suite:
+Without that saved pilot fixture, run the remaining checks with:
 
 ```bash
-uv sync --extra eval --extra ui
-uv run python -m unittest discover -s tests
+uv run --extra eval --extra ui python -m unittest \
+  tests/test_evaluation_page.py tests/test_financial_eval.py \
+  tests/test_financial_workflow.py tests/test_local_training.py \
+  tests/test_model_entrypoints.py tests/test_stage_page.py tests/test_suite_cli.py
 ```
 
-3. Review `AGENTS.md` for repository conventions, maintenance coupling, and merge boundaries before opening a pull request.
+The reported verification for the scratch DDP change ran these 30 tests
+successfully, including the two-rank CPU test; it excluded
+`tests/test_financial_dashboard.py` because its `DEFAULT_RUN` fixture was absent.
+
+To start a new experiment, use new timestamped runs and immutable sample/suite
+names. Stop jobs before clearing outputs. Preserve `data/`, frozen suites, configs,
+and the Hugging Face cache. Archive `runs/`, evaluation `results/`, and
+`logs/ui_jobs/` only when their experiments are no longer needed; update the run
+manifest afterward. Never remove frozen suites just to reset training.

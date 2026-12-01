@@ -1,0 +1,10 @@
+{
+  "parquet_dir": "data/financial-english-source-corpus/raw",
+  "sample": "data/shared/financial_sample_300k_v1.json",
+  "sample_docs": 300000,
+  "max_scanned_rows": 2300000,
+  "shuffle_buffer": 10000,
+  "eval_fraction": 0.05,
+  "seed": 42,
+  "hdf5_dir": "data/shared/financial_sample_300k_v1/hdf5"
+}

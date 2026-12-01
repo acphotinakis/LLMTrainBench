@@ -230,6 +230,7 @@ a.txt
 
 data/
 !src/data/
+!configs/data/
 
 cache/
 

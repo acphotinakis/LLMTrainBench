@@ -401,51 +401,49 @@ def as_float(value: Any) -> float | None:
 # --- Training / Evaluation ---
 
 @torch.no_grad()
-def estimate_loss(model: Transformer, train_config: dict[str, Any], steps: int) -> dict[str, float]:
+def estimate_loss(
+    model: torch.nn.Module,
+    train_config: dict[str, Any],
+    steps: int,
+    rank: int = 0,
+    world_size: int = 1,
+) -> dict[str, float]:
     """
     Evaluate the model on training and development datasets and calculate average loss.
-
-    Args:
-        model (Transformer): The model being trained.
-        train_config (dict): Training configuration values.
-        steps (int): Number of steps to evaluate.
-
-    Returns:
-        dict: Dictionary containing average losses for 'train' and 'dev' splits.
     """
     out = {}
     model.eval()  # Set the model to evaluation mode.
     from data_loader.data_loader import get_batch_iterator
 
     for split in ['train', 'dev']:
-        # Select the appropriate data path for the current split.
         data_path = train_config['train_path'] if split == 'train' else train_config['dev_path']
-
-        # Create a batch iterator for evaluation.
         batch_iterator_eval = get_batch_iterator(
             data_path,
             train_config['t_batch_size'],
             train_config['t_context_length'],
             device=train_config['device'],
+            rank=rank,
+            world_size=world_size,
         )
 
-        # Track loss values for each evaluation step.
         losses_eval = []
         for _ in range(steps):
             try:
-                # Fetch a batch and calculate the loss.
                 xb, yb = next(batch_iterator_eval)
                 if "token_counts" in train_config:
-                    train_config["token_counts"]["evaluation_input_tokens"] += xb.numel()
+                    train_config["token_counts"]["evaluation_input_tokens"] += xb.numel() * world_size
                 _, loss = model(xb, yb)
                 losses_eval.append(float(loss.item()))
             except StopIteration:
-                # Handle the case where the data iterator ends early.
                 print(f"Warning: Iterator for {split} ended early.")
                 break
 
-        # Compute the mean loss for the current split.
-        out[split] = float(np.mean(losses_eval)) if losses_eval else float("nan")
+        mean_loss = float(np.mean(losses_eval)) if losses_eval else float("nan")
+        if world_size > 1 and torch.distributed.is_initialized():
+            tensor = torch.tensor(mean_loss, device=train_config['device'], dtype=torch.float64)
+            torch.distributed.all_reduce(tensor, op=torch.distributed.ReduceOp.SUM)
+            mean_loss = float(tensor.item() / world_size)
+        out[split] = mean_loss
 
     model.train()  # Restore the model to training mode.
     return out
@@ -608,282 +606,351 @@ def resolve_train_config(args: argparse.Namespace) -> dict[str, Any]:
     return train_config
 
 
+def init_distributed(requested_device: str) -> tuple[bool, int, int, int, str]:
+    """Initialize ``torch.distributed`` when launched under ``torchrun``."""
+    world_size = int(os.environ.get("WORLD_SIZE", "1"))
+    if world_size <= 1:
+        return False, 0, 0, 1, requested_device
+    rank = int(os.environ.get("RANK", "0"))
+    local_rank = int(os.environ.get("LOCAL_RANK", "0"))
+    if requested_device.startswith("cuda") or (requested_device == "auto" and torch.cuda.is_available()):
+        if not torch.cuda.is_available():
+            raise ValueError("Distributed CUDA training requested, but CUDA is unavailable.")
+        device = f"cuda:{local_rank}"
+        torch.cuda.set_device(local_rank)
+        backend = "nccl"
+    elif requested_device in ("cpu", "auto"):
+        device = "cpu"
+        backend = "gloo"
+    else:
+        raise ValueError(f"Distributed torchrun training is only supported on CUDA or CPU, got {requested_device!r}.")
+    torch.distributed.init_process_group(backend=backend)
+    return True, rank, local_rank, world_size, device
+
+
+class _NullRun:
+    """No-op artifact sink for non-zero DDP ranks."""
+    path = Path(".")
+
+    def write(self, *args, **kwargs):
+        pass
+
+    def log(self, *args, **kwargs):
+        pass
+
+    def status(self, *args, **kwargs):
+        pass
+
+
 def main() -> None:
     args = parse_args()
     train_config = resolve_train_config(args)
-    if args.final_eval_iters < 1:
-        raise ValueError("--final-eval-iters must be positive.")
-    if args.grad_accum is not None:
-        if args.grad_accum < 1:
-            raise ValueError("--grad-accum must be positive.")
-        train_config["grad_accum_steps"] = args.grad_accum
-    if args.grad_checkpointing is not None:
-        train_config["use_gradient_checkpointing"] = args.grad_checkpointing
-    run = setup_scratch_run(args, train_config)
-    training_started = time.perf_counter()
-    run.status("initializing")
-    profiler = PhaseProfiler(train_config['device'], args.profile)
-    if args.seed is not None:
-        torch.manual_seed(args.seed)
-        np.random.seed(args.seed)
-    if train_config["device"] == "cpu":
-        configure_cpu_threads(args.threads)
-        if not args.preset and train_config["n_embed"] >= 2048:
-            print("Note: config/config.py describes a ~3B parameter model, far too big for a CPU. "
-                  "Try --preset tiny (see config/presets.py).")
-    checkpoint_every = (
-        args.checkpoint_every
-        if args.checkpoint_every is not None
-        else train_config.get('t_checkpoint_steps', 0)
-    )
-    keep_last = (
-        args.keep_last
-        if args.keep_last is not None
-        else train_config.get('t_keep_last_checkpoints', 0)
-    )
-    checkpoint_dir = (
-        args.checkpoint_dir
-        or train_config.get('t_checkpoint_dir')
-        or default_checkpoint_dir(train_config['t_out_path'])
-    )
+    distributed, rank, local_rank, world_size, runtime_device = init_distributed(train_config["device"])
+    is_main = rank == 0
+    try:
+        train_config["device"] = runtime_device
+        train_config["world_size"] = world_size
+        if args.final_eval_iters < 1:
+            raise ValueError("--final-eval-iters must be positive.")
+        if args.grad_accum is not None:
+            if args.grad_accum < 1:
+                raise ValueError("--grad-accum must be positive.")
+            train_config["grad_accum_steps"] = args.grad_accum
+        if args.grad_checkpointing is not None:
+            train_config["use_gradient_checkpointing"] = args.grad_checkpointing
 
-    # --- Resolve memory-optimisation options (CLI overrides config; all default OFF) ---
-    use_amp = args.amp if args.amp is not None else bool(train_config.get('use_amp', False))
-    amp_dtype_name = args.amp_dtype or train_config.get('amp_dtype', 'bf16')
-    use_grad_ckpt = (
-        args.grad_checkpointing if args.grad_checkpointing is not None
-        else bool(train_config.get('use_gradient_checkpointing', False))
-    )
-    grad_accum = max(1, args.grad_accum if args.grad_accum is not None
-                     else int(train_config.get('grad_accum_steps', 1)))
-    report_memory = (
-        args.report_memory if args.report_memory is not None
-        else bool(train_config.get('report_memory_budget', False))
-    )
+        if is_main:
+            run = setup_scratch_run(args, train_config)
+            shared_state = [{
+                "run_dir": train_config["run_dir"],
+                "t_out_path": train_config["t_out_path"],
+                "checkpoint_dir": args.checkpoint_dir,
+                "checkpoint_every": args.checkpoint_every,
+                "resume": args.resume,
+                "token_counts": train_config["token_counts"],
+            }]
+        else:
+            run = _NullRun()
+            shared_state = [None]
 
-    device_is_cuda = train_config['device'].startswith('cuda') and torch.cuda.is_available()
-    if use_amp and not device_is_cuda:
-        print("[mem-opt] --amp requested but no CUDA device available; disabling AMP.")
-        use_amp = False
-    amp_dtype = torch.bfloat16 if amp_dtype_name == 'bf16' else torch.float16
+        if distributed:
+            torch.distributed.broadcast_object_list(shared_state, src=0)
+            state = shared_state[0]
+            assert state is not None
+            train_config["run_dir"] = state["run_dir"]
+            train_config["t_out_path"] = state["t_out_path"]
+            train_config["token_counts"] = state["token_counts"]
+            args.checkpoint_dir = state["checkpoint_dir"]
+            args.checkpoint_every = state["checkpoint_every"]
+            args.resume = state["resume"]
 
-    def autocast_ctx():
-        if use_amp:
-            return torch.autocast(device_type='cuda', dtype=amp_dtype)
-        return contextlib.nullcontext()
-
-    # GradScaler is only needed for fp16; bf16 has enough range. A disabled scaler is a no-op,
-    # so the scale/unscale_/step/update calls below work unchanged for bf16 and CPU.
-    use_scaler = use_amp and amp_dtype == torch.float16
-    scaler = torch.amp.GradScaler('cuda', enabled=use_scaler)
-
-    # --- Initialize the Model and Print Parameters ---
-
-    # Print runtime/device diagnostics and reset GPU peak-memory stats before training.
-    print(get_device_report(train_config['device']))
-    if train_config['device'].startswith('cuda') and torch.cuda.is_available():
-        torch.cuda.reset_peak_memory_stats()
-
-    # classic = the Transformer in src/models/transformer.py, modern = src/models/modern.
-    model = build_model(train_config).to(train_config['device'])
-    baseline_path = run.path / "baseline_metrics.json"
-    if not args.resume:
-        atomic_save({"model_state_dict": model.state_dict(), "config": dict(train_config)},
-                    run.path / "model" / "initial_model.pt")
-        baseline = estimate_loss(model, train_config, train_config['t_eval_iters'])
-        run.write("baseline_metrics.json", {"kind": "random_initialization",
-                                             "train_loss": baseline["train"], "eval_loss": baseline["dev"]})
-    elif not baseline_path.exists():
-        raise ValueError("The resumed run is missing its random-initialization baseline.")
-
-    # Print the total number of parameters.
-    total_params = sum(p.numel() for p in model.parameters())
-    print(f"Total number of parameters in the model: {total_params:,} "
-          f"({train_config.get('arch', 'classic')} architecture, vocab {train_config['vocab_size']})")
-
-    # Apply opt-in memory optimisations.
-    model.gradient_checkpointing = use_grad_ckpt
-    if report_memory:
-        print(estimate_memory_budget(total_params, train_config['device'], use_amp))
-    if use_amp or use_grad_ckpt or grad_accum > 1:
-        print(
-            f"[mem-opt] amp={use_amp}"
-            f"{'(' + amp_dtype_name + ')' if use_amp else ''} "
-            f"grad_checkpointing={use_grad_ckpt} grad_accum={grad_accum}"
+        training_started = time.perf_counter()
+        run.status("initializing")
+        profiler = PhaseProfiler(train_config['device'], args.profile)
+        if args.seed is not None:
+            torch.manual_seed(args.seed + rank)
+            np.random.seed(args.seed + rank)
+        if train_config["device"] == "cpu":
+            configure_cpu_threads(args.threads)
+            if is_main and not args.preset and train_config["n_embed"] >= 2048:
+                print("Note: config/config.py describes a ~3B parameter model, far too big for a CPU. "
+                      "Try --preset tiny (see config/presets.py).")
+        checkpoint_every = (
+            args.checkpoint_every
+            if args.checkpoint_every is not None
+            else train_config.get('t_checkpoint_steps', 0)
+        )
+        keep_last = (
+            args.keep_last
+            if args.keep_last is not None
+            else train_config.get('t_keep_last_checkpoints', 0)
+        )
+        checkpoint_dir = (
+            args.checkpoint_dir
+            or train_config.get('t_checkpoint_dir')
+            or default_checkpoint_dir(train_config['t_out_path'])
         )
 
-    # --- Optimizer Setup and Loss Tracking ---
-
-    # Set up the AdamW optimizer with the specified learning rate.
-    optimizer = torch.optim.AdamW(model.parameters(), lr=train_config['t_lr'])
-
-    # List to track loss values during training.
-    losses: list[float] = []
-    start_step = 0
-    last_completed_step = -1
-    resume_path = resolve_resume_path(args.resume, checkpoint_dir)
-    if resume_path is not None:
-        start_step, losses = restore_training_checkpoint(
-            resume_path,
-            model,
-            optimizer,
-            train_config,
-            train_config['device'],
+        # --- Resolve memory-optimisation options (CLI overrides config; all default OFF) ---
+        use_amp = args.amp if args.amp is not None else bool(train_config.get('use_amp', False))
+        amp_dtype_name = args.amp_dtype or train_config.get('amp_dtype', 'bf16')
+        use_grad_ckpt = (
+            args.grad_checkpointing if args.grad_checkpointing is not None
+            else bool(train_config.get('use_gradient_checkpointing', False))
         )
-        last_completed_step = start_step - 1
-        run.log({"event": "resume", "step": start_step, "data_order_restarted": True,
-                 "target_steps": train_config["t_train_steps"]})
+        grad_accum = max(1, args.grad_accum if args.grad_accum is not None
+                         else int(train_config.get('grad_accum_steps', 1)))
+        report_memory = (
+            args.report_memory if args.report_memory is not None
+            else bool(train_config.get('report_memory_budget', False))
+        )
 
-    # Define a window size for averaging recent losses in the training loop.
-    avg_window = 64
+        device_is_cuda = train_config['device'].startswith('cuda') and torch.cuda.is_available()
+        if use_amp and not device_is_cuda:
+            if is_main:
+                print("[mem-opt] --amp requested but no CUDA device available; disabling AMP.")
+            use_amp = False
+        amp_dtype = torch.bfloat16 if amp_dtype_name == 'bf16' else torch.float16
 
-    # --- Training Loop ---
+        def autocast_ctx():
+            if use_amp:
+                return torch.autocast(device_type='cuda', dtype=amp_dtype)
+            return contextlib.nullcontext()
 
-    from data_loader.data_loader import get_batch_iterator
+        use_scaler = use_amp and amp_dtype == torch.float16
+        scaler = torch.amp.GradScaler('cuda', enabled=use_scaler)
 
-    # Create a batch iterator for the training data.
-    batch_iterator = get_batch_iterator(
-        train_config['train_path'],
-        train_config['t_batch_size'],
-        train_config['t_context_length'],
-        device=train_config['device'],
-    )
+        if is_main:
+            print(get_device_report(train_config['device']))
+            if distributed:
+                print(f"[ddp] world_size={world_size} device={train_config['device']}")
+        if device_is_cuda:
+            torch.cuda.reset_peak_memory_stats()
 
-    # Number of tokens processed per optimizer step (batch * context * grad_accum), for throughput.
-    tokens_per_step = train_config['t_batch_size'] * train_config['t_context_length'] * grad_accum
-    last_eval_time = time.perf_counter()
-    latest_train_loss = None
-    latest_dev_loss = None
-    device_info_printed = False
+        raw_model = build_model(train_config).to(train_config['device'])
+        raw_model.gradient_checkpointing = use_grad_ckpt
 
-    # Create a progress bar to monitor training progress.
-    pbar = tqdm(range(start_step, train_config['t_train_steps']))
-    run.status("training")
-    for step in pbar:
-        try:
-            # Start the step timer.
-            step_start_time = time.perf_counter()
+        baseline_path = Path(train_config["run_dir"]) / "baseline_metrics.json"
+        if not args.resume:
+            if is_main:
+                atomic_save({"model_state_dict": raw_model.state_dict(), "config": dict(train_config)},
+                            Path(train_config["run_dir"]) / "model" / "initial_model.pt")
+            baseline = estimate_loss(raw_model, train_config, train_config['t_eval_iters'],
+                                     rank=rank, world_size=world_size)
+            run.write("baseline_metrics.json", {"kind": "random_initialization",
+                                                 "train_loss": baseline["train"], "eval_loss": baseline["dev"]})
+        elif not baseline_path.exists():
+            raise ValueError("The resumed run is missing its random-initialization baseline.")
 
-            # Accumulate gradients over `grad_accum` micro-batches (==1 => original behaviour).
-            optimizer.zero_grad(set_to_none=True)
-            step_loss = 0.0
-            for _ in range(grad_accum):
-                with profiler.measure("Batch loading and transfer"):
-                    xb, yb = next(batch_iterator)
-                train_config["token_counts"]["training_input_tokens"] += xb.numel()
-                train_config["token_counts"]["supervised_targets"] += yb.numel()
-                if not device_info_printed:
-                    tqdm.write(f"Model: {next(model.parameters()).device}")
-                    tqdm.write(f"Inputs: {xb.device} Targets: {yb.device}")
-                    device_info_printed = True
-                with profiler.measure("Forward and loss"), autocast_ctx():
-                    _, loss = model(xb, yb)
-                    # Scale so the accumulated gradient equals the full-batch mean gradient.
-                    loss = loss / grad_accum
-                with profiler.measure("Backward"):
-                    scaler.scale(loss).backward()
-                step_loss += float(loss.item())
-
-            # Record the (accumulated) loss for tracking.
-            losses.append(step_loss)
-            pbar.set_description(f"Train loss: {np.mean(losses[-avg_window:]):.4f}")
-
-            # Clip gradients to prevent exploding gradients (unscale first for fp16 AMP).
-            with profiler.measure("Gradient clipping"):
-                scaler.unscale_(optimizer)
-                torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
-
-            with profiler.measure("Optimizer update"):
-                scaler.step(optimizer)
-                scaler.update()
-                sync_step(train_config['device'])  # runs the queued graph on TPUs, a no-op elsewhere
-            last_completed_step = step
-            train_config["token_counts"]["optimizer_steps"] = step + 1
-            run.log({"step": step + 1, "loss": step_loss, **train_config["token_counts"]})
-            run.write("token_counts.json", train_config["token_counts"])
-
-            # Measure step time and instantaneous throughput for diagnostics.
-            step_time = time.perf_counter() - step_start_time
-            train_config["token_counts"]["training_seconds"] += step_time
-            tokens_per_second = tokens_per_step / step_time if step_time > 0 else float('inf')
-
-            # Periodically evaluate the model on training and development data.
-            if step % train_config['t_eval_steps'] == 0:
-                with profiler.measure("Evaluation"):
-                    evaluation_losses = estimate_loss(model, train_config, train_config['t_eval_iters'])
-                latest_train_loss = evaluation_losses['train']
-                latest_dev_loss = evaluation_losses['dev']
-                # Report timing/throughput for the most recent step and wall-time since last eval.
-                now = time.perf_counter()
-                elapsed_since_eval = now - last_eval_time
-                last_eval_time = now
+        total_params = sum(p.numel() for p in raw_model.parameters())
+        if is_main:
+            print(f"Total number of parameters in the model: {total_params:,} "
+                  f"({train_config.get('arch', 'classic')} architecture, vocab {train_config['vocab_size']})")
+            if report_memory:
+                print(estimate_memory_budget(total_params, train_config['device'], use_amp))
+            if use_amp or use_grad_ckpt or grad_accum > 1:
                 print(
-                    f"Step: {step}, Train loss: {latest_train_loss:.4f}, Dev loss: {latest_dev_loss:.4f}, "
-                    f"Step time: {step_time:.3f}s, Throughput: {tokens_per_second:.2f} tokens/s, "
-                    f"Elapsed since last eval: {elapsed_since_eval:.2f}s"
+                    f"[mem-opt] amp={use_amp}"
+                    f"{'(' + amp_dtype_name + ')' if use_amp else ''} "
+                    f"grad_checkpointing={use_grad_ckpt} grad_accum={grad_accum}"
                 )
-                print(get_peak_memory_report(train_config['device']))
-                profiler.report()
 
-            # Decay the learning rate at the specified step.
-            if step == train_config['t_lr_decay_step']:
-                print('Decaying learning rate')
-                set_optimizer_lr(optimizer, train_config['t_lr_decayed'])
+        optimizer = torch.optim.AdamW(raw_model.parameters(), lr=train_config['t_lr'])
 
-            if checkpoint_every and checkpoint_every > 0 and (step + 1) % checkpoint_every == 0:
-                path = checkpoint_path(checkpoint_dir, step)
-                save_training_checkpoint(
-                    path,
-                    model,
-                    optimizer,
-                    train_config,
-                    losses,
-                    step=step,
-                    train_loss=as_float(latest_train_loss),
-                    dev_loss=as_float(latest_dev_loss),
-                )
-                prune_old_checkpoints(checkpoint_dir, int(keep_last or 0))
-                print(f"Saved checkpoint to {path}")
-        except BaseException as error:
-            run.status("failed", error=str(error), last_completed_step=last_completed_step)
-            raise
+        losses: list[float] = []
+        start_step = 0
+        last_completed_step = -1
+        resume_path = resolve_resume_path(args.resume, checkpoint_dir)
+        if resume_path is not None:
+            start_step, losses = restore_training_checkpoint(
+                resume_path,
+                raw_model,
+                optimizer,
+                train_config,
+                train_config['device'],
+            )
+            last_completed_step = start_step - 1
+            run.log({"event": "resume", "step": start_step, "data_order_restarted": True,
+                     "target_steps": train_config["t_train_steps"]})
 
-    # --- Save Model and Final Evaluation ---
+        if distributed:
+            ddp_kwargs = {"device_ids": [local_rank], "output_device": local_rank} if device_is_cuda else {}
+            model: torch.nn.Module = torch.nn.parallel.DistributedDataParallel(raw_model, **ddp_kwargs)
+        else:
+            model = raw_model
 
-    # Perform a final evaluation of the model on training and development datasets.
-    with profiler.measure("Evaluation"):
-        evaluation_losses = estimate_loss(model, train_config, args.final_eval_iters)
-    profiler.report()
-    train_loss = evaluation_losses['train']
-    dev_loss = evaluation_losses['dev']
+        avg_window = 64
 
-    final_step = max(last_completed_step, start_step - 1)
-    modified_model_out_path = train_config['t_out_path']
+        from data_loader.data_loader import get_batch_iterator
 
-    # Save the model's state dictionary, optimizer state, and training metadata
-    # (including the runtime device / PyTorch / CUDA versions for reproducibility).
-    save_training_checkpoint(
-        modified_model_out_path,
-        model,
-        optimizer,
-        train_config,
-        losses,
-        step=final_step,
-        train_loss=train_loss,
-        dev_loss=dev_loss,
-        is_final=True,
-    )
-    print(f"Saved model to {modified_model_out_path}")
-    if args.out_path and Path(args.out_path).resolve() != Path(modified_model_out_path).resolve():
-        exported = unique_output_path(args.out_path)
-        export_checkpoint(modified_model_out_path, exported)
-        print(f"Exported final checkpoint to {exported}")
-    finish_scratch_run(run, train_config, train_loss, dev_loss, time.perf_counter() - training_started)
-    print(get_peak_memory_report(train_config['device']))
-    print(f"Finished training. Train loss: {train_loss:.4f}, Dev loss: {dev_loss:.4f}")
-    if train_config.get("sample_prompt"):
-        print("\nSample:\n" + sample_text(model, train_config, train_config["sample_prompt"]))
-        print(f"\nMore: python scripts/generate_text.py --model_path {modified_model_out_path}")
+        batch_iterator = get_batch_iterator(
+            train_config['train_path'],
+            train_config['t_batch_size'],
+            train_config['t_context_length'],
+            device=train_config['device'],
+            rank=rank,
+            world_size=world_size,
+        )
+
+        tokens_per_step = train_config['t_batch_size'] * train_config['t_context_length'] * grad_accum * world_size
+        last_eval_time = time.perf_counter()
+        latest_train_loss = None
+        latest_dev_loss = None
+        device_info_printed = False
+
+        pbar = tqdm(range(start_step, train_config['t_train_steps']), disable=not is_main)
+        run.status("training")
+        for step in pbar:
+            try:
+                step_start_time = time.perf_counter()
+
+                optimizer.zero_grad(set_to_none=True)
+                step_loss = 0.0
+                for micro_step in range(grad_accum):
+                    sync_ctx = (
+                        model.no_sync()
+                        if distributed and micro_step < grad_accum - 1
+                        else contextlib.nullcontext()
+                    )
+                    with profiler.measure("Batch loading and transfer"):
+                        xb, yb = next(batch_iterator)
+                    train_config["token_counts"]["training_input_tokens"] += xb.numel() * world_size
+                    train_config["token_counts"]["supervised_targets"] += yb.numel() * world_size
+                    if is_main and not device_info_printed:
+                        tqdm.write(f"Model: {next(raw_model.parameters()).device}")
+                        tqdm.write(f"Inputs: {xb.device} Targets: {yb.device}")
+                        device_info_printed = True
+                    with sync_ctx:
+                        with profiler.measure("Forward and loss"), autocast_ctx():
+                            _, loss = model(xb, yb)
+                            loss = loss / grad_accum
+                        with profiler.measure("Backward"):
+                            scaler.scale(loss).backward()
+                    step_loss += float(loss.item())
+
+                losses.append(step_loss)
+                if is_main:
+                    pbar.set_description(f"Train loss: {np.mean(losses[-avg_window:]):.4f}")
+
+                with profiler.measure("Gradient clipping"):
+                    scaler.unscale_(optimizer)
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+
+                with profiler.measure("Optimizer update"):
+                    scaler.step(optimizer)
+                    scaler.update()
+                    sync_step(train_config['device'])
+                last_completed_step = step
+                train_config["token_counts"]["optimizer_steps"] = step + 1
+                run.log({"step": step + 1, "loss": step_loss, **train_config["token_counts"]})
+                run.write("token_counts.json", train_config["token_counts"])
+
+                step_time = time.perf_counter() - step_start_time
+                train_config["token_counts"]["training_seconds"] += step_time
+                tokens_per_second = tokens_per_step / step_time if step_time > 0 else float('inf')
+
+                if step % train_config['t_eval_steps'] == 0:
+                    with profiler.measure("Evaluation"):
+                        evaluation_losses = estimate_loss(
+                            raw_model, train_config, train_config['t_eval_iters'],
+                            rank=rank, world_size=world_size,
+                        )
+                    latest_train_loss = evaluation_losses['train']
+                    latest_dev_loss = evaluation_losses['dev']
+                    now = time.perf_counter()
+                    elapsed_since_eval = now - last_eval_time
+                    last_eval_time = now
+                    if is_main:
+                        print(
+                            f"Step: {step}, Train loss: {latest_train_loss:.4f}, Dev loss: {latest_dev_loss:.4f}, "
+                            f"Step time: {step_time:.3f}s, Throughput: {tokens_per_second:.2f} tokens/s, "
+                            f"Elapsed since last eval: {elapsed_since_eval:.2f}s"
+                        )
+                        print(get_peak_memory_report(train_config['device']))
+                        profiler.report()
+
+                if step == train_config['t_lr_decay_step']:
+                    if is_main:
+                        print('Decaying learning rate')
+                    set_optimizer_lr(optimizer, train_config['t_lr_decayed'])
+
+                if is_main and checkpoint_every and checkpoint_every > 0 and (step + 1) % checkpoint_every == 0:
+                    path = checkpoint_path(checkpoint_dir, step)
+                    save_training_checkpoint(
+                        path,
+                        raw_model,
+                        optimizer,
+                        train_config,
+                        losses,
+                        step=step,
+                        train_loss=as_float(latest_train_loss),
+                        dev_loss=as_float(latest_dev_loss),
+                    )
+                    prune_old_checkpoints(checkpoint_dir, int(keep_last or 0))
+                    print(f"Saved checkpoint to {path}")
+            except BaseException as error:
+                run.status("failed", error=str(error), last_completed_step=last_completed_step)
+                raise
+
+        with profiler.measure("Evaluation"):
+            evaluation_losses = estimate_loss(
+                raw_model, train_config, args.final_eval_iters,
+                rank=rank, world_size=world_size,
+            )
+        if is_main:
+            profiler.report()
+        train_loss = evaluation_losses['train']
+        dev_loss = evaluation_losses['dev']
+
+        final_step = max(last_completed_step, start_step - 1)
+        modified_model_out_path = train_config['t_out_path']
+
+        if is_main:
+            save_training_checkpoint(
+                modified_model_out_path,
+                raw_model,
+                optimizer,
+                train_config,
+                losses,
+                step=final_step,
+                train_loss=train_loss,
+                dev_loss=dev_loss,
+                is_final=True,
+            )
+            print(f"Saved model to {modified_model_out_path}")
+            if args.out_path and Path(args.out_path).resolve() != Path(modified_model_out_path).resolve():
+                exported = unique_output_path(args.out_path)
+                export_checkpoint(modified_model_out_path, exported)
+                print(f"Exported final checkpoint to {exported}")
+            finish_scratch_run(run, train_config, train_loss, dev_loss, time.perf_counter() - training_started)
+            print(get_peak_memory_report(train_config['device']))
+            print(f"Finished training. Train loss: {train_loss:.4f}, Dev loss: {dev_loss:.4f}")
+            if train_config.get("sample_prompt"):
+                print("\nSample:\n" + sample_text(raw_model, train_config, train_config["sample_prompt"]))
+                print(f"\nMore: python scripts/generate_text.py --model_path {modified_model_out_path}")
+    finally:
+        if distributed and torch.distributed.is_initialized():
+            torch.distributed.destroy_process_group()
 
 
 if __name__ == "__main__":
