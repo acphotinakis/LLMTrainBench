@@ -31,6 +31,32 @@ class BatchTrainingTests(unittest.TestCase):
                                 capture_output=True, text=True, check=False)
         self.assertNotEqual(result.returncode, 0)
 
+    def test_scratch_override_flags(self):
+        result = subprocess.run(
+            [
+                "bash", "scripts/run_all_training.sh", "--dry-run",
+                "--gpus", "10", "--batch-size", "1", "--grad-accum", "1",
+                "--scratch-steps", "1000", "--scratch-batch-size", "8",
+                "--scratch-grad-accum", "2", "--scratch-eval-every", "100",
+                "--scratch-checkpoint-every", "100", "--scratch-final-eval-iters", "20",
+                "--scratch-eval-iters", "20",
+            ],
+            capture_output=True, text=True, check=True,
+        )
+        lora_lines = [l for l in result.stdout.splitlines() if "scripts/finetune_lora.py" in l]
+        scratch_lines = [l for l in result.stdout.splitlines() if "scripts/train_scratch.py" in l]
+        self.assertEqual(len(lora_lines), 12)
+        self.assertEqual(len(scratch_lines), 3)
+        for line in lora_lines:
+            self.assertIn("--batch-size 1 --grad-accum 1", line)
+        for line in scratch_lines:
+            self.assertIn("--batch-size 8 --grad-accum 2", line)
+            self.assertIn("--steps 1000", line)
+            self.assertIn("--eval-every 100", line)
+            self.assertIn("--checkpoint-every 100", line)
+            self.assertIn("--final-eval-iters 20", line)
+            self.assertIn("t_eval_iters=20", line)
+
 
 if __name__ == "__main__":
     unittest.main()
