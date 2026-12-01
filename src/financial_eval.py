@@ -1,16 +1,14 @@
-import hashlib
 import csv
+import hashlib
 import json
 import math
 import re
-import unicodedata
-import gc
 import time
+import unicodedata
 from decimal import Decimal
 from pathlib import Path
 
-
-MONEY = re.compile(r"\$\s*\d[\d,]*(?:\.\d+)?(?:\s+(?:thousand|million|billion|trillion))?", re.I)
+MONEY = re.compile(r"\$\s*\d[\d,]*(?:\.\d+)?(?:\s+(?:thousand|million|billion|trillion))?", re.IGNORECASE)
 
 
 def normalize_text(text):
@@ -49,6 +47,28 @@ def load_runs(run_dirs):
     runs, excluded = [], set()
     for label, directory in run_dirs.items():
         root = Path(directory)
+        if not re.fullmatch(r"[a-zA-Z0-9_-]+", label):
+            raise ValueError("Run labels must contain only letters, digits, underscores, and hyphens.")
+        config_path = root / "run_config.json"
+        if config_path.is_file():
+            config = json.loads(config_path.read_text())
+            if config.get("kind") == "scratch":
+                if config.get("provenance") != "document_hashes":
+                    raise ValueError("Scratch run lacks audited document provenance.")
+                manifest = json.loads((root / "split_manifest.json").read_text())
+                for split in ("train", "eval"):
+                    if not manifest.get(split):
+                        raise ValueError("Scratch split manifest is incomplete.")
+                    for row in manifest[split]:
+                        excluded.add(row["sha256"])
+                for filename in ("initial_model.pt", "model.pt", "config.json", "tokenizer_spec.json"):
+                    if not (root / "model" / filename).is_file():
+                        raise ValueError(f"Scratch model artifact missing: {filename}")
+                runs.append({"label": label, "kind": "scratch", "run_dir": str(root.resolve()),
+                                 "model_id": "scratch/" + config["config"]["arch"], "model_sha": None,
+                                 "dataset_id": config["DATASET_ID"], "dataset_sha": config["dataset_sha"],
+                                 "training_config": config})
+                continue
         adapter = root / "adapter"
         required = [root / "run_config.json", root / "split_manifest.json",
                     adapter / "adapter_config.json", adapter / "adapter_model.safetensors",
@@ -57,7 +77,12 @@ def load_runs(run_dirs):
         if missing:
             raise ValueError(f"Incomplete run {label}: {missing}")
         config = json.loads(required[0].read_text())
-        if not re.fullmatch(r"[0-9a-f]{40}", config.get("model_sha", "")):
+        local_model = config.get("model_sha", "").startswith("local:")
+        if local_model:
+            from src.local_finetune import resolve_model
+            if not Path(config.get("MODEL_ID", "")).is_dir() or resolve_model(config["MODEL_ID"], "main")[1] != config["model_sha"]:
+                raise ValueError("Local base snapshot is missing or has changed.")
+        elif not re.fullmatch(r"[0-9a-f]{40}", config.get("model_sha", "")):
             raise ValueError(f"Missing immutable model revision: {label}")
         adapter_config = json.loads((adapter / "adapter_config.json").read_text())
         if adapter_config.get("base_model_name_or_path") != config["MODEL_ID"]:
@@ -73,13 +98,13 @@ def load_runs(run_dirs):
                 if not re.fullmatch(r"[0-9a-f]{64}", digest):
                     raise ValueError(f"Invalid document hash: {label}")
                 excluded.add(digest)
-        runs.append(dict(label=label, model_id=config["MODEL_ID"],
-                         model_sha=config["model_sha"], dataset_id=config["DATASET_ID"],
-                         dataset_sha=config["dataset_sha"], adapter=str(adapter),
-                         training_config=config,
-                         manifest_sha256=hashlib.sha256(required[1].read_bytes()).hexdigest(),
-                         adapter_sha256=hashlib.sha256(
-                             (adapter / "adapter_model.safetensors").read_bytes()).hexdigest()))
+        runs.append({"label": label, "model_id": config["MODEL_ID"],
+                         "model_sha": config["model_sha"], "dataset_id": config["DATASET_ID"],
+                         "dataset_sha": config["dataset_sha"], "adapter": str(adapter),
+                         "training_config": config,
+                         "manifest_sha256": hashlib.sha256(required[1].read_bytes()).hexdigest(),
+                         "adapter_sha256": hashlib.sha256(
+                             (adapter / "adapter_model.safetensors").read_bytes()).hexdigest()})
     if not runs:
         raise ValueError("At least one completed run is required.")
     if len({(r["dataset_id"], r["dataset_sha"]) for r in runs}) != 1:
@@ -105,25 +130,25 @@ def build_suite(rows, excluded, dataset_sha, document_count=200, question_count=
         if not match and document_count - len(documents) <= question_count - len(questions):
             continue
         document_id = f"financial_{len(documents):04d}"
-        document = dict(id=document_id, text=passage, document_sha256=digest,
-                        capped_document=capped, passage_sha256=normalized_hash(passage),
-                        source_label=str(row.get("dataset", "unknown")),
-                        source_file=str(row.get("source_file", "")), source_index=str(row.get("index", "")))
+        document = {"id": document_id, "text": passage, "document_sha256": digest,
+                        "capped_document": capped, "passage_sha256": normalized_hash(passage),
+                        "source_label": str(row.get("dataset", "unknown")),
+                        "source_file": str(row.get("source_file", "")), "source_index": str(row.get("index", ""))}
         if len(documents) < document_count:
             documents.append(document)
             if match and len(questions) < question_count:
-                questions.append(dict(
-                    id=f"amount_{len(questions):04d}", document_id=document_id,
-                    context=passage,
-                    question="What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
-                    answers=[match.group(0)], category="literal_amount_extraction",
-                ))
+                questions.append({
+                    "id": f"amount_{len(questions):04d}", "document_id": document_id,
+                    "context": passage,
+                    "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+                    "answers": [match.group(0)], "category": "literal_amount_extraction",
+                })
         if len(documents) == document_count and len(questions) == question_count:
             break
     if len(documents) != document_count or len(questions) != question_count:
         raise ValueError("Insufficient unseen passages with dollar amounts. Increase scan budget or choose a new suite.")
-    suite = dict(schema_version=1, dataset_sha=dataset_sha, documents=documents,
-                 questions=questions, purpose="pilot", reference_policy="literal_first_dollar_amount")
+    suite = {"schema_version": 1, "dataset_sha": dataset_sha, "documents": documents,
+                 "questions": questions, "purpose": "pilot", "reference_policy": "literal_first_dollar_amount"}
     audit_suite(suite, excluded)
     return suite
 
@@ -187,73 +212,96 @@ def make_tasks(suite_path):
     text_file, qa_file = stem / "financial_text.jsonl", stem / "financial_qa.jsonl"
     for path, records in [(text_file, suite["documents"]), (qa_file, suite["questions"])]:
         path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
-    common = dict(dataset_path="json", test_split="test", num_fewshot=0)
+    common = {"dataset_path": "json", "test_split": "test", "num_fewshot": 0}
     text = ConfigurableTask(config=dict(
         **common, task="financial_prose", dataset_kwargs={"data_files": {"test": str(text_file)}},
         output_type="loglikelihood_rolling", doc_to_text="", doc_to_target="{{text}}",
         process_results=rolling_results,
-        metric_list=[dict(metric="bits_per_byte", aggregation=aggregate_bpb, higher_is_better=False)],
+        metric_list=[{"metric": "bits_per_byte", "aggregation": aggregate_bpb, "higher_is_better": False}],
     ))
     qa = ConfigurableTask(config=dict(
         **common, task="financial_qa", dataset_kwargs={"data_files": {"test": str(qa_file)}},
         output_type="generate_until", doc_to_text=qa_prompt, doc_to_target=lambda d: d["answers"][0],
         process_results=qa_results,
-        generation_kwargs=dict(do_sample=False, max_gen_toks=48, until=["\n"]),
-        metric_list=[dict(metric="acc", aggregation="mean", higher_is_better=True)],
+        generation_kwargs={"do_sample": False, "max_gen_toks": 48, "until": ["\n"]},
+        metric_list=[{"metric": "acc", "aggregation": "mean", "higher_is_better": True}],
     ))
     return [text, qa]
 
 
-def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024):
+def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, device="cuda"):
+    from importlib.metadata import distributions
+
     import torch
-    from transformers import AutoModelForCausalLM, AutoTokenizer
-    from peft import PeftModel
     from lm_eval import simple_evaluate
     from lm_eval.models.huggingface import HFLM
+    from peft import PeftModel
+    from transformers import AutoTokenizer
 
-    if not torch.cuda.is_available():
-        raise RuntimeError("Select a Colab NVIDIA GPU runtime.")
+    from src.local_finetune import clear_device, device_settings, load_base
+
+    device, _, dtype = device_settings(device, "none")
     suite = json.loads(Path(suite_path).read_text())
     audit_suite(suite, excluded)
     digest = suite_digest(suite)
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=False)
-    dtype = torch.bfloat16 if torch.cuda.is_bf16_supported(including_emulation=False) else torch.float16
-    freeze = dict(suite_sha256=digest, dataset_sha=suite["dataset_sha"],
-                  purpose=suite["purpose"], runs=runs, max_length=max_length,
-                  dtype=str(dtype), quantization="none", gpu=torch.cuda.get_device_name(0),
-                  note="Qwen QLoRA adapter evaluated on an unquantized base; differs from its notebook's NF4 baseline.")
+    freeze = {"suite_sha256": digest, "dataset_sha": suite["dataset_sha"],
+                  "purpose": suite["purpose"], "runs": runs, "max_length": max_length,
+                  "dtype": str(dtype), "quantization": "none", "device": device,
+                  "gpu": torch.cuda.get_device_name(0) if device == "cuda" else device,
+                  "note": "Qwen QLoRA adapter evaluated on an unquantized base; differs from its notebook's NF4 baseline."}
     (output / "evaluation_config.json").write_text(json.dumps(freeze, indent=2))
+    (output / "requirements_freeze.txt").write_text("\n".join(sorted(
+        f"{d.metadata['Name']}=={d.version}" for d in distributions() if d.metadata["Name"])) + "\n")
+    (output / "evaluation_utils.py").write_text(Path(__file__).read_text())
+
+    def synchronize():
+        if device == "cuda":
+            torch.cuda.synchronize()
+        elif device == "mps":
+            torch.mps.synchronize()
+
     summaries = []
     for run in runs:
-        if run["dataset_sha"] != suite["dataset_sha"]:
-            raise ValueError("Evaluation/training dataset revision mismatch.")
-        tokenizer = AutoTokenizer.from_pretrained(run["adapter"])
-        if tokenizer.pad_token_id is None:
+        scratch = run.get("kind") == "scratch"
+        if scratch:
+            from src.scratch_harness import ScratchHarness
+            from src.tokenizer import tokenizer_from_spec
+            model_config = json.loads((Path(run["run_dir"]) / "model/config.json").read_text())
+            if max_length > model_config["context_length"]:
+                raise ValueError("Choose a common context no larger than the scratch model context.")
+            tokenizer = tokenizer_from_spec(model_config["tokenizer"])
+        else:
+            tokenizer = AutoTokenizer.from_pretrained(run["adapter"])
+        if not scratch and tokenizer.pad_token_id is None:
             tokenizer.pad_token = tokenizer.eos_token
-        tokenizer.padding_side = "left"
+        if not scratch:
+            tokenizer.padding_side = "left"
         for question in suite["questions"]:
-            length = len(tokenizer(qa_prompt(question), add_special_tokens=False)["input_ids"])
+            length = len(tokenizer.encode_ordinary(qa_prompt(question))) if scratch else len(tokenizer(qa_prompt(question), add_special_tokens=False)["input_ids"])
             if length + 48 > max_length:
                 raise ValueError(f"Question {question['id']} exceeds the shared context budget for {run['label']}.")
         for mode in ("baseline", "adapted"):
             tasks = make_tasks(suite_path)
             model = wrapper = None
             try:
-                model = AutoModelForCausalLM.from_pretrained(
-                    run["model_id"], revision=run["model_sha"], torch_dtype=dtype,
-                    device_map={"": 0}, attn_implementation="sdpa",
-                )
-                if max_length > model.config.max_position_embeddings:
-                    raise ValueError("Evaluation context exceeds model capacity.")
-                if mode == "adapted":
-                    model = PeftModel.from_pretrained(model, run["adapter"], is_trainable=False)
-                model.eval()
-                model.config.use_cache = True
-                wrapper = HFLM(pretrained=model, tokenizer=tokenizer, batch_size=1,
-                               max_length=max_length, add_bos_token=False)
-                torch.cuda.synchronize()
-                torch.cuda.reset_peak_memory_stats()
+                if scratch:
+                    wrapper = ScratchHarness(run["run_dir"], mode, device, max_length)
+                    model = wrapper.model
+                else:
+                    model = load_base(run["model_id"], run["model_sha"], device, "none", dtype)
+                    if max_length > model.config.max_position_embeddings:
+                        raise ValueError("Evaluation context exceeds model capacity.")
+                    if mode == "adapted":
+                        model = PeftModel.from_pretrained(model, run["adapter"], is_trainable=False)
+                    model.eval()
+                    model.config.use_cache = True
+                    wrapper = HFLM(pretrained=model, tokenizer=tokenizer, batch_size=1,
+                                   max_length=max_length, add_bos_token=False)
+                synchronize()
+                if device == "cuda":
+                    torch.cuda.reset_peak_memory_stats()
                 start = time.perf_counter()
                 result = simple_evaluate(
                     model=wrapper, tasks=tasks, num_fewshot=0, log_samples=True,
@@ -261,17 +309,18 @@ def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024):
                     random_seed=42, numpy_random_seed=42, torch_random_seed=42,
                     fewshot_random_seed=42,
                 )
-                torch.cuda.synchronize()
+                synchronize()
                 seconds = time.perf_counter() - start
                 metrics = result["results"]
-                row = dict(model=run["label"], model_id=run["model_id"], mode=mode,
-                           suite_sha256=digest,
-                           bits_per_byte=metrics["financial_prose"]["bits_per_byte,none"],
-                           qa_accuracy=metrics["financial_qa"]["acc,none"],
-                           seconds=seconds, peak_allocated_gib=torch.cuda.max_memory_allocated() / 2**30,
-                           model_parameters=sum(p.numel() for p in model.parameters()),
-                           document_count=len(suite["documents"]), question_count=len(suite["questions"]),
-                           dtype=str(dtype))
+                row = {"model": run["label"], "model_id": run["model_id"], "mode": mode,
+                           "suite_sha256": digest,
+                           "bits_per_byte": metrics["financial_prose"]["bits_per_byte,none"],
+                           "qa_accuracy": metrics["financial_qa"]["acc,none"],
+                           "seconds": seconds, "peak_allocated_gib": torch.cuda.max_memory_allocated() / 2**30 if device == "cuda" else None,
+                           "model_parameters": sum(p.numel() for p in model.parameters()),
+                           "document_count": len(suite["documents"]), "question_count": len(suite["questions"]),
+                           "dtype": str(dtype),
+                           "baseline_kind": "random_initialization" if scratch else "pretrained"}
                 if not all(math.isfinite(row[k]) for k in ("bits_per_byte", "qa_accuracy")):
                     raise ValueError("Non-finite evaluation scores.")
                 summaries.append(row)
@@ -291,13 +340,12 @@ def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024):
                 print(json.dumps(row, indent=2))
             finally:
                 del wrapper, model, tasks
-                gc.collect()
-                torch.cuda.empty_cache()
+                clear_device(device)
     paired = []
     for run in runs:
         baseline, adapted = [r for r in summaries if r["model"] == run["label"]]
-        paired.append(dict(model=run["label"],
-                           qa_accuracy_change=adapted["qa_accuracy"] - baseline["qa_accuracy"],
-                           bits_per_byte_change=adapted["bits_per_byte"] - baseline["bits_per_byte"]))
+        paired.append({"model": run["label"],
+                           "qa_accuracy_change": adapted["qa_accuracy"] - baseline["qa_accuracy"],
+                           "bits_per_byte_change": adapted["bits_per_byte"] - baseline["bits_per_byte"]})
     (output / "improvement.json").write_text(json.dumps(paired, indent=2, allow_nan=False))
     return summaries

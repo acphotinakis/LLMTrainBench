@@ -50,6 +50,6 @@ if os.path.isdir(DATA_DIR):
         p = os.path.join(DATA_DIR, fn)
         if os.path.isfile(p):
             rows.append({"file": fn, "size": f"{os.path.getsize(p)/1e6:.1f} MB"})
-    st.dataframe(rows, use_container_width=True, hide_index=True) if rows else st.caption("empty")
+    st.dataframe(rows, width="stretch", hide_index=True) if rows else st.caption("empty")
 else:
     st.caption("data/ does not exist yet.")

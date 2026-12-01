@@ -127,7 +127,7 @@ Modules and configurations are present for supervised fine-tuning, reward modeli
 
 The Streamlit interface in `ui/` is under development. Its stage definitions reference several missing trainer scripts, and its pretraining data commands include an unsupported `--out` argument. Some tutorial pages also reference older datasets, installation extras, and entry points; check those commands against the current scripts.
 
-Existing GSM8K utilities support reasoning evaluation. The shared financial evaluation notebook compares saved Qwen, SmolLM2, and Pythia base/adapter pairs on frozen prose and extraction tasks. Broader financial reasoning tasks and scratch-model integration remain future work. No final model-quality comparison is claimed yet.
+Existing GSM8K utilities support reasoning evaluation. The local financial evaluator compares saved scratch models and Qwen, SmolLM2, and Pythia adapters on frozen prose and extraction tasks. Scratch baselines use random initialization; adapter baselines use pretrained weights. The UI's Evaluate page launches this evaluator, and Financial Results displays its saved outputs. The separate Colab notebook supports the three pretrained model families. Broader financial reasoning tasks remain future work; implementation support does not establish a completed four-model comparison.
 
 ## Repository layout
 
@@ -146,13 +146,14 @@ docs/               Technical guides, diagrams, and sprint recaps
 data/               Local datasets, excluded from Git
 models/             Training checkpoint outputs
 logs/               Runtime logs
-runs/               Local training/evaluation artifacts, excluded from Git
+runs/               Local model training artifacts, excluded from Git
+llm_flow_evaluation/ Frozen suites and saved financial evaluation results
 ```
 
 ## Documentation
 
 - [Local training](docs/LOCAL_TRAINING.md): shared data, MPS/CUDA LoRA, scratch run artifacts, and local evaluation
-- [Shared financial evaluation](docs/FINANCIAL_EVALUATION.md): Colab harness comparison of saved base models and adapters
+- [Shared financial evaluation](docs/FINANCIAL_EVALUATION.md): local scratch/adapter comparison, evaluation UI, dashboard data sources, and Colab alternative
 - [Sprint 2 recap](docs/SPRINT_2_RECAP.md): implementation progress and comparison plans
 - [Foundations](docs/foundations/README.md): tokenization, transformers, attention, and optimization
 - [Modern architecture](docs/modern/README.md): RoPE, RMSNorm, GQA, and related components
@@ -172,12 +173,25 @@ adapted models, inspect answers and passage scores, review evaluation time and
 memory, and export filtered results. Aggregate QA accuracy is weighted by question
 count; bits per byte is weighted by UTF-8 bytes.
 
-From the repository root, with your Python environment activated:
+From the repository root, view saved results:
 
 ```bash
-python -m pip install -r requirements-dashboard.txt
-python -m streamlit run ui/financial_dashboard.py
+uv run --extra ui python -m streamlit run ui/financial_dashboard.py
 ```
+
+To select completed runs and launch evaluation through the full control panel,
+include both dependency extras:
+
+```bash
+uv run --extra eval --extra ui python -m streamlit run ui/app.py
+```
+
+The **Evaluate** page reads runs from `runs/` and the local run manifest, and
+suites from `llm_flow_evaluation/suites/`. Evaluation writes scores and responses
+to `llm_flow_evaluation/results/`; **Financial Results** reads those files.
+Training alone does not create dashboard scores. The viewer uses `comparison.json`
+for summaries, per-model `samples.jsonl` for answers and passage scores, and
+`evaluation_config.json` for provenance. It does not sync Hugging Face or Drive.
 
 Open [localhost:8501](http://localhost:8501) after starting the app. The dashboard
 reads saved files and requires no GPU. See the

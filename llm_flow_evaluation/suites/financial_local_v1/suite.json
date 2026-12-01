@@ -1,0 +1,410 @@
+{
+  "schema_version": 1,
+  "dataset_sha": "871d9e283bc6d59fd08a38a74ed168bf22469d8fe695b226062f61541169a545",
+  "documents": [
+    {
+      "id": "financial_0000",
+      "text": "Britain will use part of the $10 billion its Prime Minister Gordon Brown has planned to spend in developing countries between 2008 and 2015 to expand free health coverage (Wintour/Watt, 9/11).",
+      "document_sha256": "45d1b578a8c75c7b961bf0c69cf7cdac29b20723e9b90e9eb9d1f7ab4afb8104",
+      "capped_document": "Britain will use part of the $10 billion its Prime Minister Gordon Brown has planned to spend in developing countries between 2008 and 2015 to expand free health coverage (Wintour/Watt, 9/11).",
+      "passage_sha256": "45d1b578a8c75c7b961bf0c69cf7cdac29b20723e9b90e9eb9d1f7ab4afb8104",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "22521"
+    },
+    {
+      "id": "financial_0001",
+      "text": "The country produced an estimated $600 million (18 billion kwanzas) worth of diamonds in the areas controlled by the Government.",
+      "document_sha256": "a38e17bba63b13498a75922a1e88834dcc6bd9edacd94cb3d8a1227ee332c708",
+      "capped_document": "The country produced an estimated $600 million (18 billion kwanzas) worth of diamonds in the areas controlled by the Government.",
+      "passage_sha256": "a38e17bba63b13498a75922a1e88834dcc6bd9edacd94cb3d8a1227ee332c708",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "15014"
+    },
+    {
+      "id": "financial_0002",
+      "text": "The church building was completed in two months, at a cost of $14,000; it was formally dedicated on April 7, 1895.",
+      "document_sha256": "714766e9d4f53928ea480043fd2621c476c7ed69d4c527c1630471cfc426281f",
+      "capped_document": "The church building was completed in two months, at a cost of $14,000; it was formally dedicated on April 7, 1895.",
+      "passage_sha256": "714766e9d4f53928ea480043fd2621c476c7ed69d4c527c1630471cfc426281f",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "14745"
+    },
+    {
+      "id": "financial_0003",
+      "text": "The break is estimated to cost taxpayers about $18 million a year and cost local schools millions in lost tax funds.",
+      "document_sha256": "3ed6309420b1dfda97d4ee9cb6fd08762d00d3dde8794c407515941a7c595778",
+      "capped_document": "The break is estimated to cost taxpayers about $18 million a year and cost local schools millions in lost tax funds.",
+      "passage_sha256": "3ed6309420b1dfda97d4ee9cb6fd08762d00d3dde8794c407515941a7c595778",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "21426"
+    },
+    {
+      "id": "financial_0004",
+      "text": "In 2009, state and local governments brought in nearly $2.1 trillion, $587.5 billion less than 2008, according to the Census Bureau's 2009 Annual Surveys of State and Local Government Finances.",
+      "document_sha256": "dd1a7be3c24511f9e54fe7847ee33488417fa4d534e6b749b1d63edda0b7f125",
+      "capped_document": "In 2009, state and local governments brought in nearly $2.1 trillion, $587.5 billion less than 2008, according to the Census Bureau's 2009 Annual Surveys of State and Local Government Finances.",
+      "passage_sha256": "dd1a7be3c24511f9e54fe7847ee33488417fa4d534e6b749b1d63edda0b7f125",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "20129"
+    },
+    {
+      "id": "financial_0005",
+      "text": "The bill would authorize nearly $480 million for the U.S.-Israeli missile defense, including $211 million for Iron Dome, the system designed to intercept short-range rockets and mortars fired by Palestinian militants from Gaza at southern Israel.",
+      "document_sha256": "d0d8b5d604b5dd9c35232f746a3e7acb3e8d4de8a8f0008e4db0ec4bf7ee3593",
+      "capped_document": "The bill would authorize nearly $480 million for the U.S.-Israeli missile defense, including $211 million for Iron Dome, the system designed to intercept short-range rockets and mortars fired by Palestinian militants from Gaza at southern Israel.",
+      "passage_sha256": "d0d8b5d604b5dd9c35232f746a3e7acb3e8d4de8a8f0008e4db0ec4bf7ee3593",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "16047"
+    },
+    {
+      "id": "financial_0006",
+      "text": "The 20-year extension may not only justify the roughly $15 million it costs to navigate the renewal process but also in effect underwrite costly repairs and equipment replacement of high-priced items like steam generator systems that usually must be replaced sometime during a reactor's original 40-year term.",
+      "document_sha256": "bda878f12c21129bf3ffb9c17b1130eb13ffe4ef56854e0c96d3b0364915944d",
+      "capped_document": "The 20-year extension may not only justify the roughly $15 million it costs to navigate the renewal process but also in effect underwrite costly repairs and equipment replacement of high-priced items like steam generator systems that usually must be replaced sometime during a reactor's original 40-year term.",
+      "passage_sha256": "bda878f12c21129bf3ffb9c17b1130eb13ffe4ef56854e0c96d3b0364915944d",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "18261"
+    },
+    {
+      "id": "financial_0007",
+      "text": "But since the library system has a budget exceeding $10 million, the foundation cannot be expected to fill huge gaps.",
+      "document_sha256": "322c633a397cba62e1047ca59a276a0bb60f4bd0df84093c93267ad2e10012d3",
+      "capped_document": "But since the library system has a budget exceeding $10 million, the foundation cannot be expected to fill huge gaps.",
+      "passage_sha256": "322c633a397cba62e1047ca59a276a0bb60f4bd0df84093c93267ad2e10012d3",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "17496"
+    },
+    {
+      "id": "financial_0008",
+      "text": "Now that they are on the list, Asian-American and Native American Pacific Islander-serving institutions -- known as AANAPISIs -- are now eligible for at least 42 federal programs representing $500 million in funding, he said.",
+      "document_sha256": "671456f20c27921b613bc0c399caa1f06ef4bc597f6a1f33a78c1f52ba60d478",
+      "capped_document": "Now that they are on the list, Asian-American and Native American Pacific Islander-serving institutions -- known as AANAPISIs -- are now eligible for at least 42 federal programs representing $500 million in funding, he said.",
+      "passage_sha256": "671456f20c27921b613bc0c399caa1f06ef4bc597f6a1f33a78c1f52ba60d478",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "16205"
+    },
+    {
+      "id": "financial_0009",
+      "text": "Because of higher corn prices, payments are expected to drop to $2.1 billion in 2007, a 76 percent reduction.",
+      "document_sha256": "7ab917b3e08da592d0fc6427c5a7c937268853eb3e5d8b1c27ab5129cba3e96f",
+      "capped_document": "Because of higher corn prices, payments are expected to drop to $2.1 billion in 2007, a 76 percent reduction.",
+      "passage_sha256": "7ab917b3e08da592d0fc6427c5a7c937268853eb3e5d8b1c27ab5129cba3e96f",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "20637"
+    },
+    {
+      "id": "financial_0010",
+      "text": "Bitcoin fell as much as 20 per cent on Wednesday, piercing below $10,000, while other cryptocurrencies took similar spills due to investor fears that regulators could clamp down on them in an effort to curb speculation.",
+      "document_sha256": "70b1edb435637e41de35539a81052728e65161e67d025cb6f9eff6c67e43754d",
+      "capped_document": "Bitcoin fell as much as 20 per cent on Wednesday, piercing below $10,000, while other cryptocurrencies took similar spills due to investor fears that regulators could clamp down on them in an effort to curb speculation.",
+      "passage_sha256": "70b1edb435637e41de35539a81052728e65161e67d025cb6f9eff6c67e43754d",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "22724"
+    },
+    {
+      "id": "financial_0011",
+      "text": "In the formal sector, Bangladesh's economy is driven by the garment industry, which increased its exports from $116 million in 1985 to more than $25 billion in 2015.",
+      "document_sha256": "5882bfff27644327608079349881e3af99de10d0215b95605d89acac57ba03e1",
+      "capped_document": "In the formal sector, Bangladesh's economy is driven by the garment industry, which increased its exports from $116 million in 1985 to more than $25 billion in 2015.",
+      "passage_sha256": "5882bfff27644327608079349881e3af99de10d0215b95605d89acac57ba03e1",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "18126"
+    },
+    {
+      "id": "financial_0012",
+      "text": "Then, just days before leaving office, Carter approved, over White's objections, $5 million in lethal military aid, including automatic rifles and combat helicopters.",
+      "document_sha256": "5da18f519d21c2e0fecec974c6d9eaa7f5e4e2f2f23842824ef1f3bfe0ac8093",
+      "capped_document": "Then, just days before leaving office, Carter approved, over White's objections, $5 million in lethal military aid, including automatic rifles and combat helicopters.",
+      "passage_sha256": "5da18f519d21c2e0fecec974c6d9eaa7f5e4e2f2f23842824ef1f3bfe0ac8093",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "13740"
+    },
+    {
+      "id": "financial_0013",
+      "text": "The market for 3D-Printed Precious Metals Components is expected to reach a whopping $4.1 billion by 2024, according to a report fromSmarTechMarkets Publishing, whichfocuses on the3D printing/additive manufacturing sector.",
+      "document_sha256": "abb581b525d8c58ed749f90ec486f8ab4f4fa4b0c549ca64168842581d540919",
+      "capped_document": "The market for 3D-Printed Precious Metals Components is expected to reach a whopping $4.1 billion by 2024, according to a report fromSmarTechMarkets Publishing, whichfocuses on the3D printing/additive manufacturing sector.",
+      "passage_sha256": "abb581b525d8c58ed749f90ec486f8ab4f4fa4b0c549ca64168842581d540919",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "15960"
+    },
+    {
+      "id": "financial_0014",
+      "text": "The housing agency should allow New York state and city to use a portion of their roughly $3.5 billion in Sandy relief grants to aid the complexes, he said.",
+      "document_sha256": "66d9ced7567b92700e813fc2cdb570b79d7985704eff787091eb8e23f7162097",
+      "capped_document": "The housing agency should allow New York state and city to use a portion of their roughly $3.5 billion in Sandy relief grants to aid the complexes, he said.",
+      "passage_sha256": "66d9ced7567b92700e813fc2cdb570b79d7985704eff787091eb8e23f7162097",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "15406"
+    },
+    {
+      "id": "financial_0015",
+      "text": "On April 10, the California Public Utilities Commission granted Sunesys $10.6 million to fund the new broadband network, about 80 percent of the $13.3 million total cost.",
+      "document_sha256": "1ac2c71aabe98151641093aaa17d148ae1e51db20010c7f4d83993b0ac886a93",
+      "capped_document": "On April 10, the California Public Utilities Commission granted Sunesys $10.6 million to fund the new broadband network, about 80 percent of the $13.3 million total cost.",
+      "passage_sha256": "1ac2c71aabe98151641093aaa17d148ae1e51db20010c7f4d83993b0ac886a93",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "19655"
+    },
+    {
+      "id": "financial_0016",
+      "text": "Mothers and Daughters: Teaching an Interdisciplinary Course, Mayfield-Brown, Lorraine, 1989 (28 pages), $5.",
+      "document_sha256": "9878ef5215e8bf04c40b90c56f9a578921ec54b0aa31199b6ff5184dd1c64727",
+      "capped_document": "Mothers and Daughters: Teaching an Interdisciplinary Course, Mayfield-Brown, Lorraine, 1989 (28 pages), $5.",
+      "passage_sha256": "9878ef5215e8bf04c40b90c56f9a578921ec54b0aa31199b6ff5184dd1c64727",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "17479"
+    },
+    {
+      "id": "financial_0017",
+      "text": "The average home price in the Talkeetna area is $180K, which is a 20.3% increase from last year.",
+      "document_sha256": "8436d83aa383da7e041a8995c4e6e97f6d6a5084d4b6b72a321a804cefd927c9",
+      "capped_document": "The average home price in the Talkeetna area is $180K, which is a 20.3% increase from last year.",
+      "passage_sha256": "8436d83aa383da7e041a8995c4e6e97f6d6a5084d4b6b72a321a804cefd927c9",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "13931"
+    },
+    {
+      "id": "financial_0018",
+      "text": "Earlier this month, New York Times' Matt Flegenheimer wrote about how, in the last five years, the City of New York has spent more than $18 million just to deal with the immense amount of wet wipes clogging up the city's wastewater treatment plants.",
+      "document_sha256": "5128a252546b43167ab05621feb68269e3e3d81266e51d1df54f6cbca71faf0c",
+      "capped_document": "Earlier this month, New York Times' Matt Flegenheimer wrote about how, in the last five years, the City of New York has spent more than $18 million just to deal with the immense amount of wet wipes clogging up the city's wastewater treatment plants.",
+      "passage_sha256": "5128a252546b43167ab05621feb68269e3e3d81266e51d1df54f6cbca71faf0c",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "22448"
+    },
+    {
+      "id": "financial_0019",
+      "text": "But various Pentagon war games suggest it would be a tough military proposition even for the far more capable U.S. strike forces, and would have incalculable political and economic consequences, starting with oil soaring toward $200 a barrel as Iranian anti-ship missiles threaten to close the Gulf to shipping.",
+      "document_sha256": "0658fd10f851402230397e8562739824eed1f60721f2e8f5a03a967ce3982af7",
+      "capped_document": "But various Pentagon war games suggest it would be a tough military proposition even for the far more capable U.S. strike forces, and would have incalculable political and economic consequences, starting with oil soaring toward $200 a barrel as Iranian anti-ship missiles threaten to close the Gulf to shipping.",
+      "passage_sha256": "0658fd10f851402230397e8562739824eed1f60721f2e8f5a03a967ce3982af7",
+      "source_label": "high_quality_english_sentences",
+      "source_file": "high_quality_english_sentences/test.jsonl.gz",
+      "source_index": "23848"
+    }
+  ],
+  "questions": [
+    {
+      "id": "amount_0000",
+      "document_id": "financial_0000",
+      "context": "Britain will use part of the $10 billion its Prime Minister Gordon Brown has planned to spend in developing countries between 2008 and 2015 to expand free health coverage (Wintour/Watt, 9/11).",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$10 billion"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0001",
+      "document_id": "financial_0001",
+      "context": "The country produced an estimated $600 million (18 billion kwanzas) worth of diamonds in the areas controlled by the Government.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$600 million"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0002",
+      "document_id": "financial_0002",
+      "context": "The church building was completed in two months, at a cost of $14,000; it was formally dedicated on April 7, 1895.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$14,000"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0003",
+      "document_id": "financial_0003",
+      "context": "The break is estimated to cost taxpayers about $18 million a year and cost local schools millions in lost tax funds.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$18 million"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0004",
+      "document_id": "financial_0004",
+      "context": "In 2009, state and local governments brought in nearly $2.1 trillion, $587.5 billion less than 2008, according to the Census Bureau's 2009 Annual Surveys of State and Local Government Finances.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$2.1 trillion"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0005",
+      "document_id": "financial_0005",
+      "context": "The bill would authorize nearly $480 million for the U.S.-Israeli missile defense, including $211 million for Iron Dome, the system designed to intercept short-range rockets and mortars fired by Palestinian militants from Gaza at southern Israel.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$480 million"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0006",
+      "document_id": "financial_0006",
+      "context": "The 20-year extension may not only justify the roughly $15 million it costs to navigate the renewal process but also in effect underwrite costly repairs and equipment replacement of high-priced items like steam generator systems that usually must be replaced sometime during a reactor's original 40-year term.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$15 million"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0007",
+      "document_id": "financial_0007",
+      "context": "But since the library system has a budget exceeding $10 million, the foundation cannot be expected to fill huge gaps.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$10 million"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0008",
+      "document_id": "financial_0008",
+      "context": "Now that they are on the list, Asian-American and Native American Pacific Islander-serving institutions -- known as AANAPISIs -- are now eligible for at least 42 federal programs representing $500 million in funding, he said.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$500 million"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0009",
+      "document_id": "financial_0009",
+      "context": "Because of higher corn prices, payments are expected to drop to $2.1 billion in 2007, a 76 percent reduction.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$2.1 billion"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0010",
+      "document_id": "financial_0010",
+      "context": "Bitcoin fell as much as 20 per cent on Wednesday, piercing below $10,000, while other cryptocurrencies took similar spills due to investor fears that regulators could clamp down on them in an effort to curb speculation.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$10,000,"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0011",
+      "document_id": "financial_0011",
+      "context": "In the formal sector, Bangladesh's economy is driven by the garment industry, which increased its exports from $116 million in 1985 to more than $25 billion in 2015.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$116 million"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0012",
+      "document_id": "financial_0012",
+      "context": "Then, just days before leaving office, Carter approved, over White's objections, $5 million in lethal military aid, including automatic rifles and combat helicopters.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$5 million"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0013",
+      "document_id": "financial_0013",
+      "context": "The market for 3D-Printed Precious Metals Components is expected to reach a whopping $4.1 billion by 2024, according to a report fromSmarTechMarkets Publishing, whichfocuses on the3D printing/additive manufacturing sector.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$4.1 billion"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0014",
+      "document_id": "financial_0014",
+      "context": "The housing agency should allow New York state and city to use a portion of their roughly $3.5 billion in Sandy relief grants to aid the complexes, he said.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$3.5 billion"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0015",
+      "document_id": "financial_0015",
+      "context": "On April 10, the California Public Utilities Commission granted Sunesys $10.6 million to fund the new broadband network, about 80 percent of the $13.3 million total cost.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$10.6 million"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0016",
+      "document_id": "financial_0016",
+      "context": "Mothers and Daughters: Teaching an Interdisciplinary Course, Mayfield-Brown, Lorraine, 1989 (28 pages), $5.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$5"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0017",
+      "document_id": "financial_0017",
+      "context": "The average home price in the Talkeetna area is $180K, which is a 20.3% increase from last year.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$180"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0018",
+      "document_id": "financial_0018",
+      "context": "Earlier this month, New York Times' Matt Flegenheimer wrote about how, in the last five years, the City of New York has spent more than $18 million just to deal with the immense amount of wet wipes clogging up the city's wastewater treatment plants.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$18 million"
+      ],
+      "category": "literal_amount_extraction"
+    },
+    {
+      "id": "amount_0019",
+      "document_id": "financial_0019",
+      "context": "But various Pentagon war games suggest it would be a tough military proposition even for the far more capable U.S. strike forces, and would have incalculable political and economic consequences, starting with oil soaring toward $200 a barrel as Iranian anti-ship missiles threaten to close the Gulf to shipping.",
+      "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+      "answers": [
+        "$200"
+      ],
+      "category": "literal_amount_extraction"
+    }
+  ],
+  "purpose": "pilot",
+  "reference_policy": "literal_first_dollar_amount"
+}

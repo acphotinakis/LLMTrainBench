@@ -1,0 +1,62 @@
+[
+  {
+    "model": "qwen",
+    "model_id": "Qwen/Qwen2.5-0.5B",
+    "mode": "baseline",
+    "suite_sha256": "10aecc029b30fb79c70ad54e137774e4a7bf85289f5c439ec28e2f00ec74d488",
+    "bits_per_byte": 1.0466236479635196,
+    "qa_accuracy": 0.8,
+    "seconds": 9.250492750201374,
+    "peak_allocated_gib": null,
+    "model_parameters": 494032768,
+    "document_count": 20,
+    "question_count": 20,
+    "dtype": "torch.float32",
+    "baseline_kind": "pretrained"
+  },
+  {
+    "model": "qwen",
+    "model_id": "Qwen/Qwen2.5-0.5B",
+    "mode": "adapted",
+    "suite_sha256": "10aecc029b30fb79c70ad54e137774e4a7bf85289f5c439ec28e2f00ec74d488",
+    "bits_per_byte": 1.0452787981346456,
+    "qa_accuracy": 0.8,
+    "seconds": 8.272507457993925,
+    "peak_allocated_gib": null,
+    "model_parameters": 502830976,
+    "document_count": 20,
+    "question_count": 20,
+    "dtype": "torch.float32",
+    "baseline_kind": "pretrained"
+  },
+  {
+    "model": "pythia",
+    "model_id": "EleutherAI/pythia-410m",
+    "mode": "baseline",
+    "suite_sha256": "10aecc029b30fb79c70ad54e137774e4a7bf85289f5c439ec28e2f00ec74d488",
+    "bits_per_byte": 1.0208157785439262,
+    "qa_accuracy": 0.05,
+    "seconds": 7.13900070823729,
+    "peak_allocated_gib": null,
+    "model_parameters": 405334016,
+    "document_count": 20,
+    "question_count": 20,
+    "dtype": "torch.float32",
+    "baseline_kind": "pretrained"
+  },
+  {
+    "model": "pythia",
+    "model_id": "EleutherAI/pythia-410m",
+    "mode": "adapted",
+    "suite_sha256": "10aecc029b30fb79c70ad54e137774e4a7bf85289f5c439ec28e2f00ec74d488",
+    "bits_per_byte": 1.0168188628631258,
+    "qa_accuracy": 0.05,
+    "seconds": 7.733633375260979,
+    "peak_allocated_gib": null,
+    "model_parameters": 411625472,
+    "document_count": 20,
+    "question_count": 20,
+    "dtype": "torch.float32",
+    "baseline_kind": "pretrained"
+  }
+]

@@ -33,11 +33,13 @@ def render_stage_page(stage_key: str) -> None:
             smoke = st.toggle("Smoke mode (tiny model, few steps, CPU)", value=False, key=f"smoke_{stage.key}")
         with c2:
             ngpu = theme.gpu_status()
-            max_gpu = max(1, len(ngpu))
-            nproc = st.slider("GPUs (torchrun)", 1, max_gpu, min(2, max_gpu) if stage.multi_gpu and not smoke else 1,
-                              disabled=smoke or not stage.multi_gpu, key=f"nproc_{stage.key}")
-            if smoke:
+            max_gpu = len(ngpu)
+            if max_gpu > 1 and stage.multi_gpu and not smoke:
+                nproc = st.slider("GPUs (torchrun)", 1, max_gpu, min(2, max_gpu),
+                                  key=f"nproc_{stage.key}")
+            else:
                 nproc = 1
+                st.caption("Single-process execution")
 
         st.subheader("Configuration")
         render_form(stage, smoke=smoke, nproc=nproc)

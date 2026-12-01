@@ -1,0 +1,104 @@
+"""Build an immutable held-out pilot suite for explicit training runs."""
+
+import argparse
+import hashlib
+import itertools
+import json
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from src.financial_eval import audit_suite, build_suite, load_runs, suite_digest
+from src.run_artifacts import write_json
+
+
+def local_parquet_rows(directory, expected_revision):
+    from src.training_data import parquet_rows
+
+    paths = sorted(Path(directory).glob("*.parquet"))
+    if not paths:
+        raise ValueError(f"No Parquet shards in {directory}")
+    revision = suite_digest([{"name": p.name, "size": p.stat().st_size} for p in paths])
+    if revision != expected_revision:
+        raise ValueError("Parquet source fingerprint differs from the selected training runs.")
+    return parquet_rows(directory, seed=1729, buffer_size=10000)
+
+
+def freeze_suite(rows, excluded, dataset_sha, destination, documents=20, questions=20):
+    destination = Path(destination)
+    if destination.exists():
+        suite = json.loads((destination / "suite.json").read_text())
+        frozen = json.loads((destination / "freeze.json").read_text())
+        if suite_digest(suite) != frozen["suite_sha256"]:
+            raise ValueError("Frozen suite changed; restore it or choose a new destination.")
+        if (suite["dataset_sha"] != dataset_sha or len(suite["documents"]) != documents
+                or len(suite["questions"]) != questions):
+            raise ValueError("Suite revision/counts differ; choose a new destination.")
+        audit_suite(suite, excluded)
+        return destination / "suite.json"
+    suite = build_suite(rows, excluded, dataset_sha, documents, questions)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = Path(tempfile.mkdtemp(prefix=".suite-", dir=destination.parent))
+    try:
+        write_json(temporary / "suite.json", suite)
+        write_json(temporary / "freeze.json", {
+            "suite_sha256": suite_digest(suite), "dataset_sha": dataset_sha,
+            "excluded_hashes_sha256": hashlib.sha256("\n".join(sorted(excluded)).encode()).hexdigest(),
+        })
+        temporary.rename(destination)
+    finally:
+        if temporary.exists():
+            shutil.rmtree(temporary)
+    return destination / "suite.json"
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runs", required=True, help="Same explicit run manifest used for evaluation.")
+    parser.add_argument("--output-dir", required=True, help="New suite folder, or an existing frozen suite to audit.")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--source-jsonl", help="Local raw records with a source text field; use the runs' source revision.")
+    source.add_argument("--parquet-dir", help="Raw Parquet directory; its fingerprint must match training.")
+    parser.add_argument("--documents", type=int, default=20)
+    parser.add_argument("--questions", type=int, default=20)
+    parser.add_argument("--scan-rows", type=int, default=100000)
+    args = parser.parse_args(argv)
+    if args.scan_rows < 1 or not 1 <= args.questions <= args.documents:
+        parser.error("Require scan-rows > 0 and 1 <= questions <= documents.")
+    runs, excluded = load_runs(json.loads(Path(args.runs).read_text()))
+    dataset_sha = runs[0]["dataset_sha"]
+    if Path(args.output_dir).exists():
+        rows = ()
+    elif args.source_jsonl:
+        if not Path(args.source_jsonl).is_file():
+            parser.error(f"Source JSONL does not exist: {args.source_jsonl}. Use --parquet-dir for raw corpus shards.")
+        def records():
+            with Path(args.source_jsonl).open() as stream:
+                for line in stream:
+                    if line.strip():
+                        yield json.loads(line)
+        rows = records()
+    elif args.parquet_dir or Path(runs[0]["dataset_id"]).is_dir():
+        try:
+            rows = local_parquet_rows(args.parquet_dir or runs[0]["dataset_id"], dataset_sha)
+        except ValueError as error:
+            parser.error(str(error))
+    else:
+        import re
+
+        from datasets import load_dataset
+
+        if not re.fullmatch(r"[0-9a-f]{40}", dataset_sha):
+            parser.error("Local source fingerprints require --source-jsonl; they are not Hub revisions.")
+        rows = load_dataset(runs[0]["dataset_id"], revision=dataset_sha, split="train", streaming=True)
+        rows = rows.shuffle(seed=1729, buffer_size=10000)
+    path = freeze_suite(itertools.islice(rows, args.scan_rows), excluded, dataset_sha,
+                        args.output_dir, args.documents, args.questions)
+    print("Frozen suite:", path)
+
+
+if __name__ == "__main__":
+    main()

@@ -87,9 +87,13 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual({p['test'] for p in paired_questions(data.qa, 'qwen')}, {'first', 'second'})
 
     def test_discovery_and_all_tests_ui(self):
+        from unittest.mock import patch
+
         from streamlit.testing.v1 import AppTest
-        app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'ui/financial_dashboard.py')).run(timeout=20)
-        app.selectbox(key='evaluation_test').set_value('All tests').run()
+
+        with patch('ui.financial_results.discover_tests', return_value=[DEFAULT_RUN]):
+            app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'ui/financial_dashboard.py')).run(timeout=20)
+            app.selectbox(key='evaluation_test').set_value('All tests').run()
         self.assertFalse(app.exception)
         self.assertEqual(len(app.dataframe[0].value), 6)
         self.assertIn('test_count', app.dataframe[0].value.columns)

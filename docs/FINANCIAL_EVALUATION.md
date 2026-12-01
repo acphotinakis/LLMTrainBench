@@ -1,190 +1,228 @@
 # Shared financial evaluation
 
-Open [evaluate_financial_models_colab.ipynb](../evaluate_financial_models_colab.ipynb)
-in a fresh Google Colab NVIDIA GPU runtime. It is self-contained and uses
-lm-evaluation-harness 0.4.9 to evaluate all three saved model families, before and
-after adaptation. It does not train models or modify their adapter folders.
+The local Python workflow evaluates completed scratch models and Hugging Face
+PEFT adapters on the same frozen passages and questions. Training, evaluation,
+and viewing results are separate steps. The website reads saved files on your
+computer; the results viewer does not download models or contact Google Drive.
+
+## Local workflow
+
+Run commands from the repository root. Follow [local training](LOCAL_TRAINING.md)
+first to prepare shared data and save completed model runs.
+
+1. Select exact run directories in a JSON manifest. Use
+   `configs/local/evaluation_runs.json` for the recorded local experiments, or copy
+   `configs/local/evaluation_runs.example.json` and replace its placeholders.
+   Omit models that have not completed training. The CLI does not automatically
+   select the latest run.
+2. Build or verify a frozen suite using that manifest.
+3. Evaluate those same runs against the suite.
+4. Open Financial Results and select the new evaluation folder.
+
+```bash
+uv run python scripts/build_financial_suite.py \
+  --runs configs/local/evaluation_runs.json \
+  --output-dir llm_flow_evaluation/suites/financial_local_v1 \
+  --documents 20 --questions 20
+
+uv run --extra eval python scripts/evaluate_local_models.py \
+  --runs configs/local/evaluation_runs.json \
+  --suite llm_flow_evaluation/suites/financial_local_v1/suite.json \
+  --device auto --context 512
+```
+
+The builder uses the raw Parquet directory recorded by local training and checks
+its shard-name/size fingerprint. `--parquet-dir PATH` selects that directory
+explicitly. For Hub-backed runs it can stream their pinned dataset revision.
+`--source-jsonl PATH` instead accepts an existing raw corpus export whose records
+contain `source`; the caller must ensure its source revision is correct. Do not
+use only the sampled training documents as evaluation candidates.
+
+The builder excludes normalized document hashes from every selected training and
+validation split. Existing suites are hash-verified and overlap-audited, never
+overwritten. Use a new suite directory for changed content or counts. When adding
+models to a comparison, rerun this audit with the expanded manifest before scoring.
+If a selected run overlaps the existing suite, create a new shared suite and
+reevaluate all selected models. Exact hashes do not detect near duplicates,
+related excerpts, or contamination from a base model's original pretraining.
 
 ## Required training artifacts
 
-Finish the final save cell of each training notebook first. Each selected run
-folder must contain:
+PEFT runs require `run_config.json`, `split_manifest.json`, and an `adapter/`
+folder containing `adapter_config.json`, `adapter_model.safetensors`, and
+`tokenizer_config.json`. Base-model revisions and adapter/base compatibility are
+checked. The current loader requires the recorded 32,768-character document cap.
+
+Scratch runs require audited shared-data provenance, train/eval document
+manifests, and these files under `model/`:
 
 ```text
-run_config.json
-split_manifest.json
-adapter/
-  adapter_config.json
-  adapter_model.safetensors
-  tokenizer_config.json
+initial_model.pt
+model.pt
+config.json
+tokenizer_spec.json
 ```
 
-The evaluation notebook searches the default Qwen, SmolLM2, and Pythia output
-folders and selects the latest complete run from each. Review the printed model
-IDs, revisions, and adapter paths. Set `RUN_DIRS` explicitly to compare particular
-runs. It expects the same dataset revision and the 32,768-character document cap
-used in the training notebooks. It refuses incomplete runs rather than evaluating
-a base model under an adapted-model label.
+Train scratch models with the prepared HDF5 data and matching `--data-sample` to
+record this provenance. Legacy HDF5-only runs without document provenance are
+not eligible for the audited evaluator. Selected runs must agree on their
+training source ID and revision. Evaluation separately checks suite overlap.
 
-## Pilot protocol
+The evaluator includes a custom scratch harness adapter. Scratch `baseline`
+means random initialization and `adapted` means trained weights. For PEFT runs,
+`baseline` means the pretrained base and `adapted` means base plus trained adapter.
+These baselines answer different questions; compare final scores across models
+and interpret within-model changes with that distinction in mind.
 
-1. Install the evaluation packages, restarting if they were already imported.
-2. Run the embedded utilities cell and mount Drive.
-3. Select the completed training runs.
-4. Create the frozen pilot: 20 unseen passages and 20 literal dollar-amount questions.
-5. Inspect the passage/question/reference preview.
-6. Run the six evaluations sequentially and inspect the exported table and samples.
+## Launch evaluation through the UI
 
-The source dataset is streamed at the recorded revision. Documents whose
-normalized hashes appear in any selected run's training or validation manifest
-are excluded. Near duplicates, related filings, and contamination from a base
-model's original pretraining are not detected. The scratch model is not included;
-it needs its own harness adapter and document-level provenance checks.
+```bash
+uv run --extra eval --extra ui python -m streamlit run ui/app.py
+```
 
-The suite lives under `MyDrive/llm_flow_evaluation/suites/`. A content hash protects
-it against accidental edits. Reusing it reruns the overlap audit against the newly
-selected training runs. Use a new `SUITE_NAME` for different counts or questions.
-Increasing to 200 passages and 100 questions expands the extraction evaluation;
-it does not automatically add reasoning tasks.
+Open **Evaluate**. Select exact completed runs, a frozen suite, the device, and a
+shared context length. The page discovers runs under `runs/` and paths in
+`configs/local/evaluation_runs.json`; it validates their artifacts. It discovers
+suite candidates under `llm_flow_evaluation/suites/`. On launch it verifies the
+freeze hash and overlap audit, saves the chosen paths to a timestamped manifest
+under `logs/ui_jobs/`, and starts the same Python evaluator as a background job.
+It does not build a suite or train models.
 
-## Metrics
+Use **Refresh status** to update the log and **Stop evaluation** to terminate the
+job. Successful execution ends with `Saved evaluation:`. An ended process without
+that marker may have partial results; inspect the log. Context and model
+compatibility failures also appear there. The page blocks launch while another
+registered GPU job or financial evaluation is running. Install both extras when
+starting this control panel so its subprocess inherits the evaluation packages.
+
+## Metrics and protocol
 
 | Metric | Interpretation |
 |---|---|
 | Bits per byte | Negative rolling log likelihood divided by UTF-8 bytes and ln(2); lower is better |
-| QA accuracy | Whole-response match against reference answers, with numeric scale normalization; higher is better |
-| Evaluation seconds | Combined harness scoring time after model loading and QA token-length checks |
-| Peak allocated GiB | Peak PyTorch CUDA allocated memory during scoring; excludes allocator reservations and broader driver memory |
+| QA accuracy | Whole-response match with numeric scale normalization; higher is better |
+| Evaluation seconds | Harness scoring time after loading and prompt-length checks |
+| Peak allocated GiB | Peak PyTorch CUDA allocation during scoring; unavailable on CPU/MPS |
 
-Bits per byte uses the same passage text across different tokenizers. All models
-have the same 1,024-token context budget, but tokenization affects how much text
-fits in each rolling window. It is not a tokenizer-independent architecture test.
+The generated pilot asks for the first dollar-denominated amount in a passage.
+`$1 million` and `$1,000,000` match; `25` and `25%` do not. Verbose explanations
+can fail whole-response matching. This measures literal extraction and response
+formatting, not broad financial reasoning. Generation is greedy without a chat
+template. Larger passage/question counts do not automatically add reasoning tasks.
 
-The pilot asks for the first dollar-denominated amount in a passage and copies
-the reference directly from that passage. `$1 million` and `$1,000,000` match;
-`25` and `25%` do not. Verbose explanations do not count as exact answers.
-This deliberately narrow task measures extraction and response-format behavior,
-not broad financial reasoning. Greedy generation and no chat template are used
-for every model.
+Use a common context no larger than any selected model's capacity and sufficient
+for each QA prompt plus 48 generated tokens. The CLI defaults to 1,024; the UI and
+example above use 512. Overlong prompts fail instead of being silently truncated.
+Different tokenizers affect rolling windows even on identical text. Per-token
+perplexities across different tokenizers are not directly comparable.
 
-All six configurations use an unquantized base with BF16 on natively supported
-GPUs or FP16 otherwise. This matches precision within baseline/adapted pairs.
-Qwen's QLoRA adapter therefore runs at a different base precision from its
-training notebook's NF4 evaluation. Do not mix those older metrics into this
-comparison. The Qwen notebook currently selects 1.5B, while SmolLM2/Pythia are
-360M/410M; record that size difference in any conclusions.
+Local evaluation uses unquantized models, CUDA BF16 when natively supported or
+FP16 otherwise, and FP32 on CPU/MPS. Qwen's evaluation therefore differs from its
+NF4 training baseline. Record actual model IDs and precisions: the current Qwen
+notebook selects 1.5B, while older local runs may use 0.5B. Evaluation time and
+memory are not training cost or controlled inference-throughput measurements.
 
-## Broader questions
+Custom suites can include manually reviewed passage-grounded questions using
+`id`, `document_id`, `context`, `question`, `answers`, `category`, and
+`reviewed: true`. Context must equal the saved passage. Review calculations,
+units, and acceptable answers before freezing; do not edit tests after scoring.
 
-A new suite may contain manually reviewed questions grounded in its source
-passages. For example, a passage stating cash flow rose from $20 million to
-$25 million supports the question "What was the percentage increase?" with
-reference `25%`. This is a schema illustration, not a corpus-derived test record.
-
-Each custom question uses `id`, `document_id`, `context`, `question`, `answers`,
-`category`, and `reviewed: true`. Its context must equal the saved source passage.
-Have a person verify calculations, units, and alternate acceptable answers before
-freezing the new suite. Use the same answer-scoring rules across all models.
-Create and review these records before producing the new suite's freeze hash;
-do not edit a frozen test after seeing model scores.
-
-## Saved results
+## Saved results and data flow
 
 ```text
-results/<suite>_<timestamp>/
+runs/<model>/run_<timestamp>/             model weights, adapters, manifests
+                     +
+llm_flow_evaluation/suites/<suite>/       suite.json and freeze.json
+                     |
+       scripts/evaluate_local_models.py
+                     |
+llm_flow_evaluation/results/run_<timestamp>/
   evaluation_config.json
-  comparison.csv
   comparison.json
+  comparison.csv
   improvement.json
   requirements_freeze.txt
   evaluation_utils.py
-  <model>_<baseline-or-adapted>/
+  <label>_baseline/
+    harness_results.json
+    samples.jsonl
+  <label>_adapted/
     harness_results.json
     samples.jsonl
 ```
 
-Scores and samples are written after each completed model/mode, preserving
-partial results if a later evaluation fails. The notebook writes the package and
-source snapshots after all evaluations finish. Keep the frozen suite alongside
-the results. Sample files include source passages and answers; review the corpus
-terms before redistribution. Model evaluation time is not training time or a
-controlled generation-throughput benchmark.
-
-## Validation
-
-The implementation is also available in [src/financial_eval.py](../src/financial_eval.py).
-The notebook embeds the same code so it needs no extra upload. Run local tests with:
-
-```bash
-python -m unittest discover -s tests -p test_financial_eval.py
-```
-
-Tests cover answer units, scale normalization, incomplete runs, model mismatches,
-exact overlap rejection, reference/context tampering, byte-weighted aggregation,
-and task definitions. They do not download models or execute the real harness/GPU
-stack. A full Colab evaluation has not been performed during implementation.
-
-References: [harness v0.4.9](https://github.com/EleutherAI/lm-evaluation-harness/tree/v0.4.9),
-[task interface](https://github.com/EleutherAI/lm-evaluation-harness/blob/v0.4.9/lm_eval/api/task.py),
-[Hugging Face backend](https://github.com/EleutherAI/lm-evaluation-harness/blob/v0.4.9/lm_eval/models/huggingface.py).
+The local evaluator defaults to `llm_flow_evaluation/results`; overriding
+`--output-root` elsewhere makes results invisible to the default viewer unless
+copied into its search tree. Scores and samples are written after each completed
+model/mode, so later failures can leave partial comparisons. Local package/source
+snapshots are written before scoring. Keep the frozen suite with the results.
+Sample files contain corpus passages and answers.
 
 ## Local results dashboard
 
-Open the saved financial pilot without loading any model, downloading datasets,
-or requiring a GPU. From the repository root:
+For viewing saved results only:
 
 ```bash
-python3 -m venv .venv-dashboard
-source .venv-dashboard/bin/activate
-python -m pip install -r requirements-dashboard.txt
-python -m streamlit run ui/financial_dashboard.py
+uv run --extra ui python -m streamlit run ui/financial_dashboard.py
 ```
 
-The dashboard defaults to
-`financial_pilot_v1_20261127_213759_273737`. Use **Evaluation test** in the sidebar to select any saved test under
-`llm_flow_evaluation/results/`, including nested test folders, or **All tests**
-to aggregate them. Folders are discovered automatically on each app rerun. It is also available as
-**Financial Results** when running the existing `ui/app.py` control panel.
-The standalone viewer needs only the dependencies in `requirements-dashboard.txt`.
+Open the printed browser URL, normally `http://localhost:8501`. For launching
+jobs as well, use the full control-panel command with **both** extras above.
+Its **Financial Results** page opens the same viewer. No GPU is required to view
+saved results; evaluation may need to download the selected base model.
 
-- **Overview:** QA accuracy, byte-weighted bits per byte, evaluation duration,
-  peak allocated CUDA memory, and a downloadable filtered comparison.
-- **Adaptation impact:** paired changes within a model family; QA changes use
-  percentage points. Missing pairs and mismatched suites/counts are excluded.
-- **Answer explorer:** search saved responses and passages, filter improvements
-  or regressions, and inspect baseline/adapted outputs alongside accepted answers.
-  Correctness comes from the recorded scoring output; responses are not rescored.
-- **Passage scores:** individual BPB values with the source passage. Headline BPB
-  weights by UTF-8 bytes rather than averaging these individual values.
-- **Protocol & provenance:** evaluation settings, model/dataset revisions,
-  adapter hashes, and training configurations.
+`ui/financial_dashboard.py` renders the views; `ui/financial_results.py` loads and
+aggregates their saved data:
 
-Global model/configuration filters apply to every results view. An incomplete
-run can still show aggregate scores; missing sample files produce warnings.
-The viewer reads JSON/JSONL only and never executes saved `evaluation_utils.py`
-or code strings inside harness snapshots. Time and memory describe evaluation,
-not training cost. Twenty extraction questions are a pilot, not broad evidence
-of financial reasoning or statistical significance.
+| UI view | Files read and calculations |
+|---|---|
+| Evaluation test selector | Recursively discovers `comparison.json` under `llm_flow_evaluation/results/` on each rerun |
+| Overview and headline cards | `comparison.json`: QA, BPB, duration, CUDA memory, counts, model ID, precision |
+| Adaptation impact | Pairs baseline/adapted rows from `comparison.json` within each test, requiring matching suite hashes and sample counts |
+| Answer explorer | `<label>_<mode>/samples.jsonl`: `financial_qa` records with questions, accepted answers, saved responses, and recorded correctness; answers are not rescored |
+| Passage scores | The same sample files' `financial_prose` records: passage text, log likelihood, byte count, and derived passage BPB |
+| Protocol & provenance | `evaluation_config.json`: selected runs, training configurations, revisions, available artifact hashes, device, precision, and context |
+| All tests | Summary rows and sample files across discovered tests; QA is question-count weighted and BPB is UTF-8-byte weighted |
 
-Dashboard checks (install `pytest pytest-cov` in the dashboard environment):
+The viewer computes paired deltas itself; it does not read `improvement.json`.
+It generates filtered CSV downloads from loaded data rather than reading
+`comparison.csv`. `harness_results.json` preserves full raw harness output;
+`requirements_freeze.txt` and `evaluation_utils.py` are reproducibility snapshots,
+not executed by the viewer. Training logs and token counts stay in model run
+folders and are not the source of the quality charts.
+
+**All tests** keeps model IDs and dtypes separate, sums evaluation time, and takes
+the maximum available CUDA allocation. Missing memory stays blank. Repeated
+questions count again; mixed-suite or mixed-checkpoint pooling is exploratory.
+Paired changes stay within original tests. Missing samples produce warnings and
+can make pooled BPB unavailable. A visible summary does not establish a completed
+four-model evaluation. Check the job log and expected baseline/adapted rows.
+
+## Colab alternative
+
+[The Colab evaluation notebook](../notebooks/evaluate_financial_models_colab.ipynb)
+is a separate, self-contained NVIDIA/Drive workflow. It selects the latest complete
+Qwen, SmolLM2, and Pythia runs from its configured Drive roots unless `RUN_DIRS`
+is set explicitly. Its embedded evaluator does not include the local scratch
+adapter; use the Python workflow for scratch comparisons.
+
+The notebook pins harness 0.4.9 and Transformers 4.51.3. The local evaluation extra
+pins harness 0.4.13 for the project's Transformers 5.x stack. Do not assume their
+embedded implementations or environments are identical. Record versions, suite
+hashes, model IDs, and evaluation settings when comparing outputs.
+
+Colab suites and results live under `MyDrive/llm_flow_evaluation/`, with result
+folders named `<suite>_<timestamp>`. Download suites and result folders into the
+corresponding local `llm_flow_evaluation/suites/` and `results/` directories to
+inspect them locally. The dashboard does not sync Google Drive automatically.
+
+## Validation
 
 ```bash
-python -m pytest tests/test_financial_dashboard.py -q
+uv run --extra eval --extra ui python -m unittest discover -s tests
 ```
 
-### Aggregating tests
-
-**All tests** pools QA accuracy by question count and recomputes bits per byte
-from the combined saved log likelihoods and UTF-8 byte counts. Pooled BPB is
-unavailable if any contributing passage samples are missing. Evaluation seconds
-are summed; peak allocated GiB is the largest observed allocation. The table
-shows contributing test and suite counts, keeping model IDs and dtypes separate.
-Repeated questions are repeated observations, not additional independent evidence.
-Different suites and adapter checkpoints may contribute, so pooled results are
-exploratory rather than the score of a single fixed checkpoint.
-
-Adaptation deltas remain paired within each original test with matching suite
-hashes and sample counts. The answer, passage, and provenance tabs each offer a
-test selector; question IDs are never joined across tests. JSON/CSV exports retain
-test identity or aggregate counts as appropriate. Unreadable test folders produce
-warnings while other valid tests remain usable.
+Tests cover suite integrity/exclusions, run validation, answer scoring, byte
+weighting, real tiny CPU scratch/PEFT harness runs, and dashboard/launcher behavior.
+They do not establish production-scale model quality or validate multi-GPU
+hardware. See [local training](LOCAL_TRAINING.md) for training setup and limitations.

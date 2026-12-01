@@ -94,7 +94,8 @@ def paired_changes(rows: list[Record]) -> list[Record]:
                         'bpb_reduction_pct': 100 * (1 - adapted['bits_per_byte'] / base['bits_per_byte'])
                         if base['bits_per_byte'] else None,
                         'seconds_change': adapted['seconds'] - base['seconds'],
-                        'memory_change_gib': adapted['peak_allocated_gib'] - base['peak_allocated_gib']})
+                        'memory_change_gib': adapted['peak_allocated_gib'] - base['peak_allocated_gib']
+                        if adapted['peak_allocated_gib'] is not None and base['peak_allocated_gib'] is not None else None})
     return changes
 
 
@@ -178,6 +179,7 @@ def aggregate_results(data: EvaluationResults) -> list[Record]:
             'qa_accuracy': sum(r['qa_accuracy'] * r['question_count'] for r in rows) / questions if questions else None,
             'bits_per_byte': bpb, 'question_count': questions, 'document_count': documents,
             'seconds': sum(r['seconds'] for r in rows),
-            'peak_allocated_gib': max(r['peak_allocated_gib'] for r in rows),
+            'peak_allocated_gib': max((r['peak_allocated_gib'] for r in rows
+                                       if r['peak_allocated_gib'] is not None), default=None),
         })
     return pooled

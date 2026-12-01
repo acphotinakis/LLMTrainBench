@@ -20,11 +20,11 @@ theme.hero("🧠  Train LLM From Scratch: Control Panel",
 # Master pipeline diagram (the hand-drawn overview).
 overview = ABS_DOC("docs/diagrams/00_overview.png")
 if os.path.exists(overview):
-    st.image(overview, use_container_width=True)
+    st.image(overview, width="stretch")
 
 st.markdown(
     "Use the **pages in the sidebar** to prepare data, configure and launch each training stage "
-    "(with live logs + metric charts), evaluate on GSM8K, and chat with any checkpoint."
+    "(with live logs + metric charts), launch financial evaluations, and inspect saved results."
 )
 
 # --- GPU status ---

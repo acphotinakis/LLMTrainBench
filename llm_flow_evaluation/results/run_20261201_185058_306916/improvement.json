@@ -1,0 +1,12 @@
+[
+  {
+    "model": "qwen",
+    "qa_accuracy_change": 0.0,
+    "bits_per_byte_change": -0.0013448498288739508
+  },
+  {
+    "model": "pythia",
+    "qa_accuracy_change": 0.0,
+    "bits_per_byte_change": -0.003996915680800406
+  }
+]

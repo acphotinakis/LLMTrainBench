@@ -31,7 +31,7 @@ def render_doc(st, doc_md: str, diagram_png: str | None = None) -> None:
     if diagram_png:
         abs_png = ABS_DOC(diagram_png)
         if os.path.exists(abs_png):
-            st.image(abs_png, use_container_width=True)
+            st.image(abs_png, width="stretch")
     abs_md = ABS_DOC(doc_md)
     if os.path.exists(abs_md):
         with open(abs_md) as f:

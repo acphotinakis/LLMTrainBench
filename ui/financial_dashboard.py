@@ -51,6 +51,7 @@ def main() -> None:
     st.set_page_config(page_title='Financial pilot · Evaluation', page_icon='📊', layout='wide')
     st.title('Financial pilot evaluation')
     st.caption('Baseline → adaptation · Financial text modeling and literal amount extraction')
+    st.caption('Scratch runs compare random initialization with trained weights; pretrained runs compare the base model with its adapter. Unavailable CUDA memory measurements are left blank.')
     run_paths = discover_tests()
     if not run_paths:
         st.error(f'No saved comparison.json files found under {RESULTS_ROOT}.')

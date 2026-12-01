@@ -1,0 +1,5 @@
+model,model_id,mode,suite_sha256,bits_per_byte,qa_accuracy,seconds,peak_allocated_gib,model_parameters,document_count,question_count,dtype,baseline_kind
+qwen,Qwen/Qwen2.5-0.5B,baseline,10aecc029b30fb79c70ad54e137774e4a7bf85289f5c439ec28e2f00ec74d488,1.0466236479635196,0.8,7.541363874915987,,494032768,20,20,torch.float32,pretrained
+qwen,Qwen/Qwen2.5-0.5B,adapted,10aecc029b30fb79c70ad54e137774e4a7bf85289f5c439ec28e2f00ec74d488,1.0452787981346456,0.8,7.447834999766201,,502830976,20,20,torch.float32,pretrained
+pythia,EleutherAI/pythia-410m,baseline,10aecc029b30fb79c70ad54e137774e4a7bf85289f5c439ec28e2f00ec74d488,1.0208157785439262,0.05,6.643798416946083,,405334016,20,20,torch.float32,pretrained
+pythia,EleutherAI/pythia-410m,adapted,10aecc029b30fb79c70ad54e137774e4a7bf85289f5c439ec28e2f00ec74d488,1.0168188628631258,0.05,7.500961124897003,,411625472,20,20,torch.float32,pretrained

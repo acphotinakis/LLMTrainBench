@@ -44,11 +44,16 @@ if str(ROOT_DIR) not in sys.path:
 
 from config.config import default_config as config
 from config.presets import PRESETS, apply_preset
-from src.checkpoint import model_state_from_checkpoint
+from src.checkpoint import atomic_save, model_state_from_checkpoint
 from src.device import DEVICE_CHOICES, configure_cpu_threads, resolve_device, sync_step
 from src.models.factory import ARCHITECTURES, build_model
 from src.models.modern import ModernConfig
 from src.models.transformer import Transformer
+from src.scratch_artifacts import (
+    export_checkpoint,
+    finish_scratch_run,
+    setup_scratch_run,
+)
 from src.tokenizer import DEFAULT_TOKENIZER, safe_decode, tokenizer_from_spec
 
 # --- Runtime Diagnostics Helpers ---
@@ -359,6 +364,8 @@ def restore_training_checkpoint(
         f"Resumed from {path}. "
         f"Last completed step: {last_completed_step}. Next step: {next_step}."
     )
+    if "token_counts" in checkpoint.get("config", {}):
+        train_config["token_counts"] = dict(checkpoint["config"]["token_counts"])
     return next_step, losses
 
 
@@ -428,6 +435,8 @@ def estimate_loss(model: Transformer, train_config: dict[str, Any], steps: int) 
             try:
                 # Fetch a batch and calculate the loss.
                 xb, yb = next(batch_iterator_eval)
+                if "token_counts" in train_config:
+                    train_config["token_counts"]["evaluation_input_tokens"] += xb.numel()
                 _, loss = model(xb, yb)
                 losses_eval.append(float(loss.item()))
             except StopIteration:
@@ -462,6 +471,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--lr", type=float, default=None, help="Learning rate (decayed 10x for the last 20%% of steps).")
     parser.add_argument("--eval-every", type=int, default=None, help="Evaluate every N steps.")
     parser.add_argument("--seed", type=int, default=None, help="Random seed for reproducible runs.")
+    parser.add_argument("--run-root", default=None, help="Local run root; defaults to runs/scratch_<arch>.")
+    parser.add_argument("--run-name", default=None)
+    parser.add_argument("--data-sample", default=None, help="Shared sample used to export both HDF5 files.")
+    parser.add_argument("--evaluation-root", default="llm_flow_evaluation/suites")
+    parser.add_argument("--allow-no-evaluation", action="store_true")
+    parser.add_argument("--final-eval-iters", type=int, default=200)
     parser.add_argument("--profile", action="store_true",
                         help="Report synchronized phase timings at evaluations and training end. Adds timing overhead.")
     parser.add_argument("--threads", type=int, default=None,
@@ -592,6 +607,17 @@ def resolve_train_config(args: argparse.Namespace) -> dict[str, Any]:
 def main() -> None:
     args = parse_args()
     train_config = resolve_train_config(args)
+    if args.final_eval_iters < 1:
+        raise ValueError("--final-eval-iters must be positive.")
+    if args.grad_accum is not None:
+        if args.grad_accum < 1:
+            raise ValueError("--grad-accum must be positive.")
+        train_config["grad_accum_steps"] = args.grad_accum
+    if args.grad_checkpointing is not None:
+        train_config["use_gradient_checkpointing"] = args.grad_checkpointing
+    run = setup_scratch_run(args, train_config)
+    training_started = time.perf_counter()
+    run.status("initializing")
     profiler = PhaseProfiler(train_config['device'], args.profile)
     if args.seed is not None:
         torch.manual_seed(args.seed)
@@ -656,6 +682,15 @@ def main() -> None:
 
     # classic = the Transformer in src/models/transformer.py, modern = src/models/modern.
     model = build_model(train_config).to(train_config['device'])
+    baseline_path = run.path / "baseline_metrics.json"
+    if not args.resume:
+        atomic_save({"model_state_dict": model.state_dict(), "config": dict(train_config)},
+                    run.path / "model" / "initial_model.pt")
+        baseline = estimate_loss(model, train_config, train_config['t_eval_iters'])
+        run.write("baseline_metrics.json", {"kind": "random_initialization",
+                                             "train_loss": baseline["train"], "eval_loss": baseline["dev"]})
+    elif not baseline_path.exists():
+        raise ValueError("The resumed run is missing its random-initialization baseline.")
 
     # Print the total number of parameters.
     total_params = sum(p.numel() for p in model.parameters())
@@ -692,6 +727,8 @@ def main() -> None:
             train_config['device'],
         )
         last_completed_step = start_step - 1
+        run.log({"event": "resume", "step": start_step, "data_order_restarted": True,
+                 "target_steps": train_config["t_train_steps"]})
 
     # Define a window size for averaging recent losses in the training loop.
     avg_window = 64
@@ -717,6 +754,7 @@ def main() -> None:
 
     # Create a progress bar to monitor training progress.
     pbar = tqdm(range(start_step, train_config['t_train_steps']))
+    run.status("training")
     for step in pbar:
         try:
             # Start the step timer.
@@ -728,6 +766,8 @@ def main() -> None:
             for _ in range(grad_accum):
                 with profiler.measure("Batch loading and transfer"):
                     xb, yb = next(batch_iterator)
+                train_config["token_counts"]["training_input_tokens"] += xb.numel()
+                train_config["token_counts"]["supervised_targets"] += yb.numel()
                 if not device_info_printed:
                     tqdm.write(f"Model: {next(model.parameters()).device}")
                     tqdm.write(f"Inputs: {xb.device} Targets: {yb.device}")
@@ -754,9 +794,13 @@ def main() -> None:
                 scaler.update()
                 sync_step(train_config['device'])  # runs the queued graph on TPUs, a no-op elsewhere
             last_completed_step = step
+            train_config["token_counts"]["optimizer_steps"] = step + 1
+            run.log({"step": step + 1, "loss": step_loss, **train_config["token_counts"]})
+            run.write("token_counts.json", train_config["token_counts"])
 
             # Measure step time and instantaneous throughput for diagnostics.
             step_time = time.perf_counter() - step_start_time
+            train_config["token_counts"]["training_seconds"] += step_time
             tokens_per_second = tokens_per_step / step_time if step_time > 0 else float('inf')
 
             # Periodically evaluate the model on training and development data.
@@ -796,22 +840,21 @@ def main() -> None:
                 )
                 prune_old_checkpoints(checkpoint_dir, int(keep_last or 0))
                 print(f"Saved checkpoint to {path}")
-        except StopIteration:
-            # Handle the case where the training data iterator ends early.
-            print("Training data iterator finished early.")
-            break
+        except BaseException as error:
+            run.status("failed", error=str(error), last_completed_step=last_completed_step)
+            raise
 
     # --- Save Model and Final Evaluation ---
 
     # Perform a final evaluation of the model on training and development datasets.
     with profiler.measure("Evaluation"):
-        evaluation_losses = estimate_loss(model, train_config, 200)
+        evaluation_losses = estimate_loss(model, train_config, args.final_eval_iters)
     profiler.report()
     train_loss = evaluation_losses['train']
     dev_loss = evaluation_losses['dev']
 
     final_step = max(last_completed_step, start_step - 1)
-    modified_model_out_path = unique_output_path(train_config['t_out_path'])
+    modified_model_out_path = train_config['t_out_path']
 
     # Save the model's state dictionary, optimizer state, and training metadata
     # (including the runtime device / PyTorch / CUDA versions for reproducibility).
@@ -827,6 +870,11 @@ def main() -> None:
         is_final=True,
     )
     print(f"Saved model to {modified_model_out_path}")
+    if args.out_path and Path(args.out_path).resolve() != Path(modified_model_out_path).resolve():
+        exported = unique_output_path(args.out_path)
+        export_checkpoint(modified_model_out_path, exported)
+        print(f"Exported final checkpoint to {exported}")
+    finish_scratch_run(run, train_config, train_loss, dev_loss, time.perf_counter() - training_started)
     print(get_peak_memory_report(train_config['device']))
     print(f"Finished training. Train loss: {train_loss:.4f}, Dev loss: {dev_loss:.4f}")
     if train_config.get("sample_prompt"):
