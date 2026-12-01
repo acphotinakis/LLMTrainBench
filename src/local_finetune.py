@@ -10,6 +10,7 @@ from pathlib import Path
 
 from src.run_artifacts import RunArtifacts, write_json
 from src.training_data import evaluation_exclusions, load_sample, token_blocks
+from src.training_performance import PerformanceReport, synchronize
 
 
 def parse_args(argv=None):
@@ -34,6 +35,7 @@ def parse_args(argv=None):
     parser.add_argument("--learning-rate", type=float, default=1e-4)
     parser.add_argument("--eval-every", type=int, default=50)
     parser.add_argument("--save-every", type=int, default=50)
+    parser.add_argument("--perf-every", type=int, default=10, help="Report training throughput every N optimizer steps; 0 disables.")
     parser.add_argument("--lora-r", type=int, default=16)
     parser.add_argument("--lora-alpha", type=int, default=32)
     parser.add_argument("--seed", type=int, default=42)
@@ -56,6 +58,8 @@ def parse_args(argv=None):
         if any(flag == "--epochs" or flag.startswith("--epochs=") for flag in explicit):
             parser.set_defaults(max_steps=None)
     args = parser.parse_args(argv)
+    if args.perf_every < 0:
+        parser.error("perf-every must be nonnegative")
     if args.epochs is not None and args.max_steps is not None:
         parser.error("Choose epochs or max-steps, not both.")
     for name in ("batch_size", "grad_accum", "eval_blocks", "eval_every", "save_every", "lora_r", "lora_alpha"):
@@ -282,13 +286,29 @@ def train(args):
                     counts["supervised_targets"] += inputs["input_ids"].shape[0] * (inputs["input_ids"].shape[1] - 1)
                 return result
 
+        performance = PerformanceReport(device, args.batch_size * args.grad_accum * world)
+
         class ArtifactCallback(TrainerCallback):
+            def on_step_begin(self, training_args, state, control, **kwargs):
+                if args.perf_every and state.is_world_process_zero:
+                    synchronize(device)
+                    performance.begin(time.perf_counter(), totals()["training_input_tokens"])
+
             def on_log(self, training_args, state, control, logs=None, **kwargs):
                 if state.is_world_process_zero:
                     run.log({"step": state.global_step, "epoch": state.epoch, **(logs or {}), **totals()})
 
             def on_step_end(self, training_args, state, control, **kwargs):
                 if state.is_world_process_zero:
+                    if args.perf_every:
+                        synchronize(device)
+                        performance.end(time.perf_counter(), totals()["training_input_tokens"])
+                        if state.global_step % args.perf_every == 0 or state.global_step == state.max_steps:
+                            from tqdm.auto import tqdm
+
+                            record = performance.record(state.global_step, state.max_steps, time.perf_counter())
+                            tqdm.write(performance.format(record))
+                            run.log(record)
                     run.write("token_counts.json", {**totals(), "optimizer_steps": state.global_step})
 
             def on_save(self, training_args, state, control, **kwargs):

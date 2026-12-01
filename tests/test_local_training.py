@@ -135,6 +135,12 @@ class LocalTrainingTests(unittest.TestCase):
             path = train(parse_args(flags))
             metrics = json.loads((path / "metrics.json").read_text())
             self.assertEqual(metrics["training"]["training_input_tokens"], 64)
+            performance = [row for row in json.loads((path / "trainer_log.json").read_text())
+                           if "perf_train_tokens_per_second" in row]
+            self.assertTrue(performance)
+            self.assertEqual(performance[-1]["step"], 2)
+            self.assertEqual(performance[-1]["perf_effective_batch"], 2)
+            self.assertGreater(performance[-1]["perf_train_tokens_per_second"], 0)
             self.assertEqual(metrics["training"]["supervised_targets"], 60)
             self.assertGreater(metrics["training"]["evaluation_input_tokens"], 0)
             self.assertTrue((path / "adapter" / "adapter_model.safetensors").exists())

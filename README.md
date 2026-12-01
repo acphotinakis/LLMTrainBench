@@ -166,6 +166,15 @@ CLI flags override config defaults. To train through a full sample, use
 processed tokens at fixed steps. Small/medium/large configs also change sequence
 length, LoRA rank, and budget; they are different recipes, not just data sizes.
 
+Fine-tuning prints a compact `[perf]` report every 10 optimizer steps and at the
+final step, and saves the statistics in `trainer_log.json`. It shows average
+step time and actual global training tokens/second over the reporting window,
+elapsed time since the first training step, effective batch, device, and current
+GPU tensor/Metal allocation. Training timings exclude evaluation/checkpoint
+pauses; elapsed time includes them. CUDA/CPU Metal memory is N/A. Measurements
+synchronize the GPU at step boundaries, adding some overhead. Use `--perf-every 5`
+for more frequent reports or `--perf-every 0` to disable timing/reporting.
+
 ### One GPU and multiple GPUs
 
 For **one NVIDIA GPU**, append `--device cuda` to either training command. For
