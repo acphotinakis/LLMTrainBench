@@ -57,7 +57,9 @@ def freeze_suite(rows, excluded, dataset_sha, destination, documents=20, questio
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--runs", required=True, help="Same explicit run manifest used for evaluation.")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--runs", help="Same explicit run manifest used for evaluation.")
+    mode.add_argument("--bootstrap", action="store_true", help="Freeze a local Parquet holdout before any training; requires --parquet-dir.")
     parser.add_argument("--output-dir", required=True, help="New suite folder, or an existing frozen suite to audit.")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--source-jsonl", help="Local raw records with a source text field; use the runs' source revision.")
@@ -68,8 +70,17 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.scan_rows < 1 or not 1 <= args.questions <= args.documents:
         parser.error("Require scan-rows > 0 and 1 <= questions <= documents.")
-    runs, excluded = load_runs(json.loads(Path(args.runs).read_text()))
-    dataset_sha = runs[0]["dataset_sha"]
+    if args.bootstrap:
+        if not args.parquet_dir:
+            parser.error("--bootstrap requires --parquet-dir. Use --runs to audit existing training runs.")
+        paths = sorted(Path(args.parquet_dir).glob("*.parquet"))
+        dataset_sha = suite_digest([{"name": p.name, "size": p.stat().st_size} for p in paths])
+        runs = [{"dataset_id": str(Path(args.parquet_dir).resolve()), "dataset_sha": dataset_sha}]
+        excluded = set()
+        print("Bootstrap holdout: prepare all training samples AFTER freezing this suite.")
+    else:
+        runs, excluded = load_runs(json.loads(Path(args.runs).read_text()))
+        dataset_sha = runs[0]["dataset_sha"]
     if Path(args.output_dir).exists():
         rows = ()
     elif args.source_jsonl:

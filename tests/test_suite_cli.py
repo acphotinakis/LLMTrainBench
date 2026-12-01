@@ -3,11 +3,25 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.build_financial_suite import freeze_suite, local_parquet_rows
+from scripts.build_financial_suite import freeze_suite, local_parquet_rows, main
 from src.financial_eval import normalized_hash, suite_digest
 
 
 class SuiteCliTests(unittest.TestCase):
+    def test_bootstrap_before_training(self):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        with tempfile.TemporaryDirectory() as tmp:
+            raw = Path(tmp) / "raw"
+            raw.mkdir()
+            text = "A previously unseen firm reported $12 million in revenue during the financial year. " * 2
+            pq.write_table(pa.Table.from_pylist([{"source": text}]), raw / "part.parquet")
+            destination = Path(tmp) / "suite"
+            main(["--bootstrap", "--parquet-dir", str(raw), "--output-dir", str(destination),
+                  "--documents", "1", "--questions", "1"])
+            self.assertTrue((destination / "freeze.json").is_file())
+
     def test_local_parquet_revision_checked(self):
         import pyarrow as pa
         import pyarrow.parquet as pq
