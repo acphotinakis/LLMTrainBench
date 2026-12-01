@@ -1,0 +1,18 @@
+{
+  "model_id": "Qwen/Qwen2.5-1.5B",
+  "device": "auto",
+  "quantization": "auto",
+  "sample": "data/shared/financial_sample_30k_v1.json",
+  "output_dir": "runs/qwen25_15b_financial_lora",
+  "batch_size": 1,
+  "grad_accum": 8,
+  "block_size": 1024,
+  "max_steps": 100,
+  "eval_blocks": 64,
+  "learning_rate": 0.0001,
+  "lora_r": 16,
+  "lora_alpha": 32,
+  "eval_every": 50,
+  "save_every": 50,
+  "seed": 42
+}
