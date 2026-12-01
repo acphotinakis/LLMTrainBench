@@ -1,0 +1,62 @@
+[
+  {
+    "model": "pythia_410m_financial_lora_run_20261201_191109_606268",
+    "model_id": "EleutherAI/pythia-410m",
+    "mode": "baseline",
+    "suite_sha256": "dc265590ca65be838db485c7cf9bbb35464eaac139a13835e3878e951786a653",
+    "bits_per_byte": 1.0338069191940964,
+    "qa_accuracy": 0.158,
+    "seconds": 67.12610025005415,
+    "peak_allocated_gib": null,
+    "model_parameters": 405334016,
+    "document_count": 1000,
+    "question_count": 500,
+    "dtype": "torch.float32",
+    "baseline_kind": "pretrained"
+  },
+  {
+    "model": "pythia_410m_financial_lora_run_20261201_191109_606268",
+    "model_id": "EleutherAI/pythia-410m",
+    "mode": "adapted",
+    "suite_sha256": "dc265590ca65be838db485c7cf9bbb35464eaac139a13835e3878e951786a653",
+    "bits_per_byte": 1.0302254480646207,
+    "qa_accuracy": 0.156,
+    "seconds": 85.72916766628623,
+    "peak_allocated_gib": null,
+    "model_parameters": 411625472,
+    "document_count": 1000,
+    "question_count": 500,
+    "dtype": "torch.float32",
+    "baseline_kind": "pretrained"
+  },
+  {
+    "model": "qwen25_15b_financial_lora_run_20261201_190942_128139",
+    "model_id": "Qwen/Qwen2.5-1.5B",
+    "mode": "baseline",
+    "suite_sha256": "dc265590ca65be838db485c7cf9bbb35464eaac139a13835e3878e951786a653",
+    "bits_per_byte": 0.9567983386397529,
+    "qa_accuracy": 0.186,
+    "seconds": 176.11402595834807,
+    "peak_allocated_gib": null,
+    "model_parameters": 1543714304,
+    "document_count": 1000,
+    "question_count": 500,
+    "dtype": "torch.float32",
+    "baseline_kind": "pretrained"
+  },
+  {
+    "model": "qwen25_15b_financial_lora_run_20261201_190942_128139",
+    "model_id": "Qwen/Qwen2.5-1.5B",
+    "mode": "adapted",
+    "suite_sha256": "dc265590ca65be838db485c7cf9bbb35464eaac139a13835e3878e951786a653",
+    "bits_per_byte": 0.9562861566191293,
+    "qa_accuracy": 0.184,
+    "seconds": 209.94373466726393,
+    "peak_allocated_gib": null,
+    "model_parameters": 1562179072,
+    "document_count": 1000,
+    "question_count": 500,
+    "dtype": "torch.float32",
+    "baseline_kind": "pretrained"
+  }
+]

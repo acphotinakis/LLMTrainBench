@@ -125,7 +125,7 @@ Checkpoints include model weights, optimizer state, configuration, and training 
 
 Modules and configurations are present for supervised fine-tuning, reward modeling, DPO, PPO, GRPO, LoRA, sampling, KV caching, quantization, speculative decoding, and evaluation. Their presence does not establish completed experiments or a fully connected command-line workflow.
 
-The Streamlit interface in `ui/` is under development. Its stage definitions reference several missing trainer scripts, and its pretraining data commands include an unsupported `--out` argument. Some tutorial pages also reference older datasets, installation extras, and entry points; check those commands against the current scripts.
+The Streamlit control panel follows the financial workflow: Home, Data, Train from scratch, Fine-tune models, Evaluate, and Financial Results. Its data and training pages launch the current local scripts with logs and stop controls. Legacy SFT/reward/RL stage pages remain in the source tree outside the active navigation; their stage definitions reference unfinished scripts. Some older tutorial pages also need updates to datasets and entry points.
 
 Existing GSM8K utilities support reasoning evaluation. The local financial evaluator compares saved scratch models and Qwen, SmolLM2, and Pythia adapters on frozen prose and extraction tasks. Scratch baselines use random initialization; adapter baselines use pretrained weights. The UI's Evaluate page launches this evaluator, and Financial Results displays its saved outputs. The separate Colab notebook supports the three pretrained model families. Broader financial reasoning tasks remain future work; implementation support does not establish a completed four-model comparison.
 

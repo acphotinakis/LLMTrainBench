@@ -479,6 +479,13 @@ an ended process without that marker may have partial results. The Financial
 Results page uses the same viewer. Scratch baselines are random initialization; pretrained baselines are
 the original model. Unavailable CUDA memory measurements remain blank on CPU/MPS.
 
+The simplified navigation is Home, Data, Train from scratch, Fine-tune models,
+Evaluate, and Financial Results. Data launches frozen-suite and shared-sample
+preparation. The two training pages invoke the current scratch and pretrained
+model scripts, with two-step smoke tests enabled by default. They expose command
+previews, logs, refresh, and stop controls. Legacy SFT, reward, DPO, PPO, GRPO, and
+chat pages are outside this navigation; their source code remains available.
+
 ```bash
 uv run --extra eval --extra ui python -m unittest discover -s tests
 ```
