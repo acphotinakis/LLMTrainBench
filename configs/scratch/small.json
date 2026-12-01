@@ -1,0 +1,10 @@
+{
+  "preset": "tiny",
+  "arch": "modern",
+  "device": "auto",
+  "train_path": "data/shared/financial_sample_3k_v1/hdf5/train.h5",
+  "dev_path": "data/shared/financial_sample_3k_v1/hdf5/val.h5",
+  "data_sample": "data/shared/financial_sample_3k_v1.json",
+  "checkpoint_every": 100,
+  "sample": ""
+}

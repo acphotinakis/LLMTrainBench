@@ -27,7 +27,7 @@ On a fresh checkout or after deleting all evaluation artifacts, freeze a holdout
 before preparing any training samples:
 
 ```bash
-uv run python scripts/build_financial_suite.py \
+uv run python scripts/build_suite.py \
   --bootstrap \
   --parquet-dir data/financial-english-source-corpus/raw \
   --output-dir llm_flow_evaluation/suites/financial_local_v1
@@ -51,7 +51,7 @@ default bootstrap command above.
 Small:
 
 ```bash
-uv run python scripts/build_financial_suite.py \
+uv run python scripts/build_suite.py \
   --bootstrap \
   --parquet-dir data/financial-english-source-corpus/raw \
   --output-dir llm_flow_evaluation/suites/financial_small_v1 \
@@ -61,7 +61,7 @@ uv run python scripts/build_financial_suite.py \
 Medium:
 
 ```bash
-uv run python scripts/build_financial_suite.py \
+uv run python scripts/build_suite.py \
   --bootstrap \
   --parquet-dir data/financial-english-source-corpus/raw \
   --output-dir llm_flow_evaluation/suites/financial_medium_v1 \
@@ -71,7 +71,7 @@ uv run python scripts/build_financial_suite.py \
 Large:
 
 ```bash
-uv run python scripts/build_financial_suite.py \
+uv run python scripts/build_suite.py \
   --bootstrap \
   --parquet-dir data/financial-english-source-corpus/raw \
   --output-dir llm_flow_evaluation/suites/financial_large_v1 \
@@ -79,7 +79,7 @@ uv run python scripts/build_financial_suite.py \
 ```
 
 If models already exist, replace `--bootstrap` with
-`--runs configs/local/evaluation_runs.json` using a manifest containing every
+`--runs configs/experiments/evaluation_runs.json` using a manifest containing every
 run in the comparison. This audits their training and validation exclusions.
 If only training samples exist, bootstrap does not audit them; regenerate or
 validate those samples against the new frozen suites before training. Larger
@@ -116,7 +116,7 @@ the default 5% validation split:
 Small — smoke tests and short experiments:
 
 ```bash
-uv run python scripts/prepare_local_data.py \
+uv run python scripts/prepare_data.py \
   --sample data/shared/financial_sample_3k_v1.json \
   --sample-docs 3000 \
   --max-scanned-rows 30000 \
@@ -127,7 +127,7 @@ uv run python scripts/prepare_local_data.py \
 Medium — development experiments (the local model configs' default sample):
 
 ```bash
-uv run python scripts/prepare_local_data.py \
+uv run python scripts/prepare_data.py \
   --sample data/shared/financial_sample_30k_v1.json \
   --sample-docs 30000 \
   --max-scanned-rows 300000 \
@@ -138,7 +138,7 @@ uv run python scripts/prepare_local_data.py \
 Large — broader corpus coverage:
 
 ```bash
-uv run python scripts/prepare_local_data.py \
+uv run python scripts/prepare_data.py \
   --sample data/shared/financial_sample_300k_v1.json \
   --sample-docs 300000 \
   --max-scanned-rows 2300000 \
@@ -181,7 +181,7 @@ To reuse the exact existing Colab split, download its shared cache to a local
 file and import it instead of sampling new documents:
 
 ```bash
-uv run python scripts/prepare_local_data.py \
+uv run python scripts/prepare_data.py \
   --import-colab-cache data/shared/financial_sample_v1_colab.json \
   --sample data/shared/financial_sample_colab_import.json \
   --hdf5-dir data/shared/financial_sample_colab_import/hdf5
@@ -197,14 +197,14 @@ After preparing the shared sample, run any of these from the repository root:
 
 | Notebook model | Local script | Default config |
 |---|---|---|
-| Qwen2.5-1.5B | `qwen25_financial_qlora_local.py` | `configs/local/qwen15b.json` |
-| Pythia-410M | `pythia_410m_financial_lora_local.py` | `configs/local/pythia410m.json` |
-| SmolLM2-360M | `smollm2_360m_financial_lora_local.py` | `configs/local/smollm2360m.json` |
+| Qwen2.5-1.5B | `scripts/finetune_lora.py --config configs/experiments/medium/qwen25_15b.json` | `configs/experiments/medium/qwen25_15b.json` |
+| Pythia-410M | `scripts/finetune_lora.py --config configs/experiments/medium/pythia_410m.json` | `configs/experiments/medium/pythia_410m.json` |
+| SmolLM2-360M | `scripts/finetune_lora.py --config configs/experiments/medium/smollm2_360m.json` | `configs/experiments/medium/smollm2_360m.json` |
 
 ```bash
-uv run python qwen25_financial_qlora_local.py
-uv run python pythia_410m_financial_lora_local.py
-uv run python smollm2_360m_financial_lora_local.py
+uv run python scripts/finetune_lora.py --config configs/experiments/medium/qwen25_15b.json
+uv run python scripts/finetune_lora.py --config configs/experiments/medium/pythia_410m.json
+uv run python scripts/finetune_lora.py --config configs/experiments/medium/smollm2_360m.json
 ```
 
 Run these separately. Each config uses automatic CUDA/MPS/CPU selection, the same
@@ -216,7 +216,7 @@ pilot with 1,024-token blocks, microbatch 1 and gradient accumulation 8. Use
 Qwen uses NF4 on CUDA and ordinary LoRA on MPS/CPU; Pythia and SmolLM2 use ordinary
 LoRA everywhere. NVIDIA quantized training needs the CUDA dependency extra above.
 The Qwen notebook currently selects **1.5B**, so its entry point defaults to that
-size. The existing `configs/local/qwen05b_mps.json` remains available explicitly.
+size. The existing `configs/experiments/medium/qwen25_05b.json` remains available explicitly.
 Every entry point accepts `--config` to replace its default file and CLI flags
 to override individual settings. All three save the run artifacts listed below.
 
@@ -225,16 +225,16 @@ to override individual settings. All three save the run artifacts listed below.
 Start with a short run:
 
 ```bash
-uv run python qwen25_financial_qlora_local.py \
-  --config configs/local/qwen05b_mps.json \
+uv run python scripts/finetune_lora.py --config configs/experiments/medium/qwen25_15b.json \
+  --config configs/experiments/medium/qwen25_05b.json \
   --max-steps 2 --eval-every 2 --save-every 1 --eval-blocks 2
 ```
 
 Then start a new one-epoch run:
 
 ```bash
-uv run python qwen25_financial_qlora_local.py \
-  --config configs/local/qwen05b_mps.json
+uv run python scripts/finetune_lora.py --config configs/experiments/medium/qwen25_15b.json \
+  --config configs/experiments/medium/qwen25_05b.json
 ```
 
 CLI flags override JSON defaults. Specify either `--epochs` or `--max-steps`.
@@ -246,7 +246,7 @@ SmolLM2 (Llama) and Pythia (GPT-NeoX) use checked model-specific LoRA projection
 names. Their dedicated entry points select their matching output directories:
 
 ```bash
-uv run python smollm2_360m_financial_lora_local.py --device mps --epochs 1
+uv run python scripts/finetune_lora.py --config configs/experiments/medium/smollm2_360m.json --device mps --epochs 1
 ```
 
 The entry points share the implementation in
@@ -275,7 +275,7 @@ uv run torchrun \
   --standalone \
   --nnodes=1 \
   --nproc-per-node=10 \
-  qwen25_financial_qlora_local.py \
+  scripts/finetune_lora.py --config configs/experiments/medium/qwen25_15b.json \
   --device cuda \
   --batch-size 1 \
   --grad-accum 1 \
@@ -352,7 +352,7 @@ selected checkpoint, rather than counting work from any discarded later branch.
 Reload an adapter for local inference:
 
 ```bash
-uv run python qwen25_financial_qlora_local.py \
+uv run python scripts/finetune_lora.py --config configs/experiments/medium/qwen25_15b.json \
   --device mps --inference-only runs/<model>/run_<timestamp>/adapter \
   --prompt "The company's operating cash flow increased because"
 ```
@@ -363,7 +363,7 @@ The existing trainer now creates the same root artifacts automatically. Use the
 prepared HDF5 files and the matching sample for auditable document membership:
 
 ```bash
-uv run python scripts/train_transformer.py --preset 77m --arch modern \
+uv run python scripts/train_scratch.py --preset 77m --arch modern \
   --device mps \
   --train-path data/shared/financial_sample_30k_v1/hdf5/train.h5 \
   --dev-path data/shared/financial_sample_30k_v1/hdf5/val.h5 \
@@ -388,12 +388,12 @@ without the new run metadata must be resumed using the earlier trainer version.
 
 ## Evaluate local runs
 
-Copy `configs/local/evaluation_runs.example.json` to `local_runs.json`, replacing
+Copy `configs/experiments/evaluation_runs.example.json` to `local_runs.json`, replacing
 every placeholder with an explicit completed run directory. Remove entries for
 models you have not trained yet. The template does not automatically select the
 latest checkpoint. Reuse the same manifest for suite building and evaluation.
 
-`configs/local/evaluation_runs.json` pins the completed local Qwen 0.5B and
+`configs/experiments/evaluation_runs.json` pins the completed local Qwen 0.5B and
 Pythia runs available when this workflow was configured. It intentionally omits
 scratch and SmolLM2 until their completed artifacts are available. Paths are
 machine-local; verify them and add the remaining runs before a four-model study.
@@ -402,7 +402,7 @@ Build a new held-out pilot suite directly from the raw Parquet corpus recorded
 in the selected training runs. Its shard-name/size fingerprint must match:
 
 ```bash
-uv run python scripts/build_financial_suite.py \
+uv run python scripts/build_suite.py \
   --runs local_runs.json \
   --output-dir llm_flow_evaluation/suites/financial_local_v1 \
   --documents 20 --questions 20 --scan-rows 100000
@@ -421,7 +421,7 @@ never overwritten; use a new folder for changed counts or content. Exact hash
 exclusion does not detect near duplicates. The generated questions test literal
 dollar-amount extraction, not broad reasoning.
 
-Evaluate the new suite with `scripts/evaluate_local_models.py`, passing the same
+Evaluate the new suite with `scripts/evaluate_models.py`, passing the same
 manifest and the generated `suite.json` path. The default output root is now
 `llm_flow_evaluation/results`, which the dashboard discovers automatically.
 An existing frozen suite can be reused directly if its overlap audit passes.
@@ -438,7 +438,7 @@ Create a JSON file mapping labels to explicit run folders, for example:
 Then run:
 
 ```bash
-uv run --extra eval python scripts/evaluate_local_models.py \
+uv run --extra eval python scripts/evaluate_models.py \
   --runs local_runs.json \
   --suite llm_flow_evaluation/suites/financial_local_v1/suite.json \
   --device mps --context 512
@@ -470,7 +470,7 @@ uv run --extra ui python -m streamlit run ui/financial_dashboard.py
 ```
 
 The full control panel is `ui/app.py`. Its Evaluate page selects completed runs
-from `runs/` and `configs/local/evaluation_runs.json`, selects a frozen suite,
+from `runs/` and `configs/experiments/evaluation_runs.json`, selects a frozen suite,
 and launches the financial evaluator in the background. Start the control panel
 with `uv run --extra eval --extra ui python -m streamlit run ui/app.py` so the
 job inherits evaluation dependencies. Use Refresh status to update the log or

@@ -170,7 +170,7 @@ class LocalTrainingTests(unittest.TestCase):
             sample = create_sample(self.rows(), sample_path, count=10)
             tokenizer = BPETokenizer.train("small test", 257)
             export_hdf5(sample, root / "h5", tokenizer, tokenizer.to_dict())
-            flags = [sys.executable, "scripts/train_transformer.py", "--preset", "tiny",
+            flags = [sys.executable, "scripts/train_scratch.py", "--preset", "tiny",
                      "--arch", "modern", "--device", "cpu", "--steps", "2", "--batch-size", "1",
                      "--train-path", str(root / "h5/train.h5"), "--dev-path", str(root / "h5/val.h5"),
                      "--data-sample", str(sample_path), "--allow-no-evaluation", "--sample", "",

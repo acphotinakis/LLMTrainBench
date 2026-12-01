@@ -277,6 +277,9 @@ def preparation_main():
         description="Prepare immutable financial document splits for local training."
     )
     parser.add_argument(
+        "--config", default=None, help="JSON defaults; explicit CLI flags override them."
+    )
+    parser.add_argument(
         "--parquet-dir", default="data/financial-english-source-corpus/raw"
     )
     parser.add_argument("--sample", default="data/shared/financial_sample_30k_v1.json")
@@ -293,6 +296,9 @@ def preparation_main():
     parser.add_argument("--evaluation-root", default="llm_flow_evaluation/suites")
     parser.add_argument("--allow-no-evaluation", action="store_true")
     parser.add_argument("--hdf5-dir", default=None)
+    from src.run_artifacts import apply_json_defaults
+
+    apply_json_defaults(parser)
     args = parser.parse_args()
     if (
         args.sample_docs < 2

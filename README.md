@@ -58,7 +58,7 @@ Preprocessing rewrites the corresponding HDF5 output. To train with existing fil
 Start with the modern architecture and the `77m` preset:
 
 ```bash
-python scripts/train_transformer.py --preset 77m --arch modern
+python scripts/train_scratch.py --preset 77m --arch modern
 ```
 
 Preset names identify configurations, not guaranteed parameter counts. With the modern architecture and vocabulary size 50,304, `77m` reports **51,455,488 parameters**. It uses eight blocks, embedding width 512, sequence length 512, batch size 24, and 20,000 optimizer steps.
@@ -66,7 +66,7 @@ Preset names identify configurations, not guaranteed parameter counts. With the 
 For a smaller configuration:
 
 ```bash
-python scripts/train_transformer.py --preset tiny --arch modern
+python scripts/train_scratch.py --preset tiny --arch modern
 ```
 
 Presets: `tiny`, `student`, `small`, `13m`, `77m`, and `3b`. Select one explicitly: running without a preset uses a much larger default model.
@@ -74,7 +74,7 @@ Presets: `tiny`, `student`, `small`, `13m`, `77m`, and `3b`. Select one explicit
 For a memory-conscious run:
 
 ```bash
-python scripts/train_transformer.py --preset 77m --arch modern \
+python scripts/train_scratch.py --preset 77m --arch modern \
   --batch-size 32 --grad-accum 1 --grad-checkpointing
 ```
 
@@ -92,7 +92,7 @@ python scripts/train_transformer.py --preset 77m --arch modern \
 For this single-device trainer, effective batch size is `batch-size × grad-accum`. Changing it changes the training setup. Checkpointing trades computation for lower activation memory; available memory and throughput determine whether it helps.
 
 ```bash
-python scripts/train_transformer.py --help
+python scripts/train_scratch.py --help
 ```
 
 ### Apple GPU diagnostics and profiling
@@ -100,7 +100,7 @@ python scripts/train_transformer.py --help
 On Apple Silicon, `mps:0` means the model or tensor is on the GPU. `CUDA available: False` is expected because CUDA refers to NVIDIA hardware. The trainer prints the model, input, and target devices before the first training forward pass.
 
 ```bash
-python scripts/train_transformer.py --preset 77m --arch modern \
+python scripts/train_scratch.py --preset 77m --arch modern \
   --batch-size 32 --grad-checkpointing --grad-accum 1 --profile
 ```
 
@@ -113,10 +113,10 @@ Evaluation runs at step zero before the progress counter advances. For `77m`, pe
 ### Save and resume
 
 ```bash
-python scripts/train_transformer.py --preset 77m --arch modern \
+python scripts/train_scratch.py --preset 77m --arch modern \
   --checkpoint-every 1000 --keep-last 3
 
-python scripts/train_transformer.py --preset 77m --arch modern --resume latest
+python scripts/train_scratch.py --preset 77m --arch modern --resume latest
 ```
 
 Checkpoints include model weights, optimizer state, configuration, and training metadata. Scratch runs now save under `runs/scratch_<arch>/run_<timestamp>/`, with final weights in `model/model.pt` and intermediate weights in `checkpoints/`. Use `--run-root` and `--run-name` to control locations. `--out-path` requests an additional final checkpoint export. Resume with the matching architecture, shared sample, and configuration; the scratch loader restarts its data order and records that limitation.
@@ -154,15 +154,9 @@ llm_flow_evaluation/ Frozen suites and saved financial evaluation results
 
 - [Local training](docs/LOCAL_TRAINING.md): shared data, MPS/CUDA LoRA, scratch run artifacts, and local evaluation
 - [Shared financial evaluation](docs/FINANCIAL_EVALUATION.md): local scratch/adapter comparison, evaluation UI, dashboard data sources, and Colab alternative
-- [Sprint 2 recap](docs/SPRINT_2_RECAP.md): implementation progress and comparison plans
-- [Foundations](docs/foundations/README.md): tokenization, transformers, attention, and optimization
-- [Modern architecture](docs/modern/README.md): RoPE, RMSNorm, GQA, and related components
-- [Data pipeline](docs/01_data_pipeline.md): pipeline background
-- [Pretraining](docs/02_pretraining.md): training concepts
-- [Evaluation](docs/08_evaluation.md): existing post-training evaluation approach
-- [LoRA](docs/modern/lora.md): parameter-efficient adaptation implementation
+- [Colab model comparison](docs/COLAB_MODEL_COMPARISON.md): small-model financial adaptation notebooks on Colab
 
-This README describes the current scratch-training workflow. Older tutorial pages provide background but may need updates to match it.
+This README describes the current scratch-training workflow.
 
 ## Financial evaluation dashboard
 

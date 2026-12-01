@@ -1,0 +1,8 @@
+{
+  "bootstrap": true,
+  "parquet_dir": "data/financial-english-source-corpus/raw",
+  "output_dir": "llm_flow_evaluation/suites/financial_small_v1",
+  "documents": 20,
+  "questions": 20,
+  "scan_rows": 100000
+}

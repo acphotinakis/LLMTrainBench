@@ -32,8 +32,8 @@ class WorkflowTests(unittest.TestCase):
             self.assertNotIn("DPO", " ".join(x.value for x in app.markdown))
 
     def test_training_commands_use_current_scripts(self):
-        for fn, script, flag in [(training_app, "scripts/train_transformer.py", "--data-sample"),
-                                 (finetuning_app, "qwen25_financial_qlora_local.py", "--sample")]:
+        for fn, script, flag in [(training_app, "scripts/train_scratch.py", "--data-sample"),
+                                 (finetuning_app, "scripts/finetune_lora.py", "--sample")]:
             with self.subTest(script=script), patch("ui.workflow.job_controls") as controls:
                 app = AppTest.from_function(fn).run()
                 self.assertFalse(app.exception)
@@ -49,7 +49,7 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn("--bootstrap", controls.call_args.args[1])
             app.radio[0].set_value("Prepare training sample").run()
             self.assertFalse(app.exception)
-            self.assertEqual(controls.call_args.args[1][0], "scripts/prepare_local_data.py")
+            self.assertEqual(controls.call_args.args[1][0], "scripts/prepare_data.py")
             self.assertIn("--hdf5-dir", controls.call_args.args[1])
 
 

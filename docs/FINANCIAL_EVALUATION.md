@@ -11,8 +11,8 @@ Run commands from the repository root. Follow [local training](LOCAL_TRAINING.md
 first to prepare shared data and save completed model runs.
 
 1. Select exact run directories in a JSON manifest. Use
-   `configs/local/evaluation_runs.json` for the recorded local experiments, or copy
-   `configs/local/evaluation_runs.example.json` and replace its placeholders.
+   `configs/experiments/evaluation_runs.json` for the recorded local experiments, or copy
+   `configs/experiments/evaluation_runs.example.json` and replace its placeholders.
    Omit models that have not completed training. The CLI does not automatically
    select the latest run.
 2. Build or verify a frozen suite using that manifest.
@@ -20,13 +20,13 @@ first to prepare shared data and save completed model runs.
 4. Open Financial Results and select the new evaluation folder.
 
 ```bash
-uv run python scripts/build_financial_suite.py \
-  --runs configs/local/evaluation_runs.json \
+uv run python scripts/build_suite.py \
+  --runs configs/experiments/evaluation_runs.json \
   --output-dir llm_flow_evaluation/suites/financial_local_v1 \
   --documents 20 --questions 20
 
-uv run --extra eval python scripts/evaluate_local_models.py \
-  --runs configs/local/evaluation_runs.json \
+uv run --extra eval python scripts/evaluate_models.py \
+  --runs configs/experiments/evaluation_runs.json \
   --suite llm_flow_evaluation/suites/financial_local_v1/suite.json \
   --device auto --context 512
 ```
@@ -82,7 +82,7 @@ uv run --extra eval --extra ui python -m streamlit run ui/app.py
 
 Open **Evaluate**. Select exact completed runs, a frozen suite, the device, and a
 shared context length. The page discovers runs under `runs/` and paths in
-`configs/local/evaluation_runs.json`; it validates their artifacts. It discovers
+`configs/experiments/evaluation_runs.json`; it validates their artifacts. It discovers
 suite candidates under `llm_flow_evaluation/suites/`. On launch it verifies the
 freeze hash and overlap audit, saves the chosen paths to a timestamped manifest
 under `logs/ui_jobs/`, and starts the same Python evaluator as a background job.
@@ -134,7 +134,7 @@ runs/<model>/run_<timestamp>/             model weights, adapters, manifests
                      +
 llm_flow_evaluation/suites/<suite>/       suite.json and freeze.json
                      |
-       scripts/evaluate_local_models.py
+       scripts/evaluate_models.py
                      |
 llm_flow_evaluation/results/run_<timestamp>/
   evaluation_config.json

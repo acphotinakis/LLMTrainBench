@@ -6,7 +6,7 @@ Dependencies are managed with `uv` (`pyproject.toml`, Python `>=3.11`, `package 
 
 - Sync base environment: `uv sync` (add `--extra eval` for `lm-eval`, `--extra ui` for Streamlit)
 - Run tests: `uv run python -m unittest discover -s tests`
-- Scratch training smoke: `uv run python scripts/train_transformer.py --preset tiny --arch modern`
+- Scratch training smoke: `uv run python scripts/train_scratch.py --preset tiny --arch modern`
 - Results dashboard: `uv run python -m streamlit run ui/financial_dashboard.py`
 
 ## Conventions
@@ -24,19 +24,19 @@ Dependencies are managed with `uv` (`pyproject.toml`, Python `>=3.11`, `package 
 
 ## Common pitfalls
 
-- Running `scripts/train_transformer.py` without `--preset` uses the ~3B parameter defaults in `config/config.py`.
+- Running `scripts/train_scratch.py` without `--preset` uses the ~3B parameter defaults in `config/config.py`.
 - `PILE_TRAIN` and `PILE_DEV` in `config/presets.py` point to `data/financial-english-source-corpus/preprocessed/`, not the Pile or TinyStories.
 - `ui/stages.py` is under development and references some unimplemented trainer scripts; verify CLI flags directly in `scripts/`.
 
 ## Documentation
 
-Guides live in `docs/` (`docs/README.md`, `docs/LOCAL_TRAINING.md`, `docs/FINANCIAL_EVALUATION.md`, `docs/foundations/`, `docs/modern/`, `docs/howto/`) and are linked from `README.md`. No static site generator config is present.
+Guides live in `docs/` (`docs/LOCAL_TRAINING.md`, `docs/FINANCIAL_EVALUATION.md`, `docs/COLAB_MODEL_COMPARISON.md`) and are linked from `README.md`. No static site generator config is present.
 
 ## Maintenance matrix
 
 | Change | Also update |
 |---|---|
-| `config/config.py` | `config/presets.py`, `scripts/train_transformer.py` |
+| `config/config.py` | `config/presets.py`, `scripts/train_scratch.py` |
 | `src/models/modern/` | `src/models/modern/__init__.py`, `src/models/factory.py` |
 | `config/post_training_config.py` | `config/loader.py`, `configs/*.json`, `configs/smoke/*.json` |
 | `src/financial_eval.py` | `src/training_data.py`, `tests/test_financial_eval.py`, `tests/test_local_training.py` |
@@ -53,4 +53,4 @@ Guides live in `docs/` (`docs/README.md`, `docs/LOCAL_TRAINING.md`, `docs/FINANC
 A person has to have **read this diff** before it lands. Telling an agent "merge it when you're done" is approving a goal, not this change — so it does not count for anything on this list. Everywhere else it counts fine, which is the point of having a list.
 
 - Anything in `src/financial_eval.py` or `llm_flow_evaluation/` that alters frozen evaluation suites, scoring semantics, or saved benchmark results
-- Anything in `src/checkpoint.py` or `scripts/train_transformer.py` that changes `torch.load` / checkpoint serialization format
+- Anything in `src/checkpoint.py` or `scripts/train_scratch.py` that changes `torch.load` / checkpoint serialization format

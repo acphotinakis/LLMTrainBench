@@ -19,7 +19,7 @@ JOB = "financial_evaluation"
 
 def discover_runs():
     candidates = set((ROOT / "runs").glob("*/run_*"))
-    manifest = ROOT / "configs/local/evaluation_runs.json"
+    manifest = ROOT / "configs/experiments/evaluation_runs.json"
     if manifest.is_file():
         candidates.update(ROOT / p for p in json.loads(manifest.read_text()).values())
     available = {}
@@ -57,7 +57,7 @@ def launch_evaluation(selected, suite_path, device, context):
     stamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S_%f")
     manifest = ROOT / "logs/ui_jobs" / f"financial_runs_{stamp}.json"
     write_json(manifest, selected)
-    argv = [sys.executable, "-u", str(ROOT / "scripts/evaluate_local_models.py"),
+    argv = [sys.executable, "-u", str(ROOT / "scripts/evaluate_models.py"),
             "--runs", str(manifest), "--suite", str(suite_path.resolve()),
             "--device", device, "--context", str(context),
             "--output-root", str(ROOT / "llm_flow_evaluation/results")]
@@ -76,7 +76,7 @@ def main():
         st.warning("No complete financial runs found under runs/ or the local evaluation manifest.")
     suite = st.selectbox("Frozen suite", suites, format_func=str, key="financial_suite")
     if not suites:
-        st.info("Build a suite with scripts/build_financial_suite.py before evaluating.")
+        st.info("Build a suite with scripts/build_suite.py before evaluating.")
     device = st.selectbox("Device", ["auto", "mps", "cuda", "cpu"])
     context = int(st.number_input("Shared context length", min_value=64, value=512, step=64))
     status = jobs.status(JOB)

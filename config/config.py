@@ -1,8 +1,8 @@
 # --- Configuration ---
 #
-# The plain constants used by scripts/train_transformer.py. The defaults below describe the
+# The plain constants used by scripts/train_scratch.py. The defaults below describe the
 # original ~3B parameter model. For smaller runs, use a named preset instead of editing this
-# file, for example `python scripts/train_transformer.py --preset tiny` on a laptop CPU
+# file, for example `python scripts/train_scratch.py --preset tiny` on a laptop CPU
 # (all presets are in config/presets.py).
 
 from src.device import resolve_device

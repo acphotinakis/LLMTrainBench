@@ -9,7 +9,12 @@ from ui import jobs
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZES = {"Small": ("3k", 3000, 30000), "Medium": ("30k", 30000, 300000), "Large": ("300k", 300000, 2300000)}
-MODELS = {"Qwen2.5-1.5B": "qwen25_financial_qlora_local.py", "Pythia-410M": "pythia_410m_financial_lora_local.py", "SmolLM2-360M": "smollm2_360m_financial_lora_local.py"}
+MODELS = {
+    "Qwen2.5-1.5B": "configs/experiments/medium/qwen25_15b.json",
+    "Pythia-410M": "configs/experiments/medium/pythia_410m.json",
+    "SmolLM2-360M": "configs/experiments/medium/smollm2_360m.json",
+    "Qwen2.5-0.5B": "configs/experiments/medium/qwen25_05b.json",
+}
 
 
 def job_controls(key, args, kind="cpu", ready=True):
@@ -51,10 +56,10 @@ def data():
     tag, count, scan = SIZES[size]
     if task == "Freeze evaluation suite":
         existing = st.checkbox("Exclude existing training runs")
-        manifest = st.text_input("Run manifest", "configs/local/evaluation_runs.json") if existing else None
+        manifest = st.text_input("Run manifest", "configs/experiments/evaluation_runs.json") if existing else None
         folder = st.text_input("Suite directory", f"llm_flow_evaluation/suites/financial_{size.lower()}_v1")
         docs, questions, budget = {"Small": (20, 20, 100000), "Medium": (200, 100, 300000), "Large": (1000, 500, 1000000)}[size]
-        args = ["scripts/build_financial_suite.py", "--output-dir", folder, "--documents", str(docs), "--questions", str(questions), "--scan-rows", str(budget)]
+        args = ["scripts/build_suite.py", "--output-dir", folder, "--documents", str(docs), "--questions", str(questions), "--scan-rows", str(budget)]
         if existing:
             args += ["--runs", manifest]
         else:
@@ -63,7 +68,7 @@ def data():
         job_controls("financial_suite", args)
     else:
         sample = st.text_input("Shared sample", f"data/shared/financial_sample_{tag}_v1.json")
-        args = ["scripts/prepare_local_data.py", "--sample", sample, "--sample-docs", str(count), "--max-scanned-rows", str(scan), "--shuffle-buffer", "10000", "--hdf5-dir", str(Path(sample).with_suffix("") / "hdf5")]
+        args = ["scripts/prepare_data.py", "--sample", sample, "--sample-docs", str(count), "--max-scanned-rows", str(scan), "--shuffle-buffer", "10000", "--hdf5-dir", str(Path(sample).with_suffix("") / "hdf5")]
         job_controls("financial_data", args)
 
 
@@ -78,7 +83,7 @@ def train(scratch=False):
     if scratch:
         preset = st.selectbox("Model preset", ["tiny", "77m", "student", "small"])
         hdf5 = Path(sample).with_suffix("") / "hdf5"
-        args = ["scripts/train_transformer.py", "--preset", preset, "--arch", "modern", "--device", device, "--train-path", str(hdf5 / "train.h5"), "--dev-path", str(hdf5 / "val.h5"), "--data-sample", sample, "--steps", str(steps), "--batch-size", str(batch), "--sample", ""]
+        args = ["scripts/train_scratch.py", "--preset", preset, "--arch", "modern", "--device", device, "--train-path", str(hdf5 / "train.h5"), "--dev-path", str(hdf5 / "val.h5"), "--data-sample", sample, "--steps", str(steps), "--batch-size", str(batch), "--sample", ""]
         if smoke:
             args += ["--eval-every", "2", "--checkpoint-every", "1", "--final-eval-iters", "2", "--set", "t_eval_iters=2"]
         st.caption("Tiny has a 128-token context; use a compatible shared evaluation context. Other presets can require much more memory.")
@@ -87,7 +92,7 @@ def train(scratch=False):
     else:
         model = st.selectbox("Base model", list(MODELS))
         accum = int(st.number_input("Gradient accumulation", min_value=1, value=8))
-        args = [MODELS[model], "--sample", sample, "--device", device, "--max-steps", str(steps), "--batch-size", str(batch), "--grad-accum", str(accum)]
+        args = ["scripts/finetune_lora.py", "--config", MODELS[model], "--sample", sample, "--device", device, "--max-steps", str(steps), "--batch-size", str(batch), "--grad-accum", str(accum)]
         if smoke:
             args += ["--eval-every", "2", "--save-every", "1", "--eval-blocks", "2"]
         key = "financial_finetune"

@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.build_financial_suite import freeze_suite, local_parquet_rows, main
+from scripts.build_suite import freeze_suite, local_parquet_rows, main
 from src.financial_eval import normalized_hash, suite_digest
 
 
@@ -58,6 +58,31 @@ class SuiteCliTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 freeze_suite([], set(), "revision", destination, 1, 1)
             self.assertFalse(destination.exists())
+
+    def test_config_file_sets_defaults_and_allows_cli_override(self):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            raw = root / "raw"
+            raw.mkdir()
+            text = "A previously unseen firm reported $12 million in revenue during the financial year. " * 2
+            pq.write_table(pa.Table.from_pylist([{"source": text}]), raw / "part.parquet")
+            destination = root / "suite"
+            cfg = root / "suite_cfg.json"
+            cfg.write_text(json.dumps({
+                "bootstrap": True,
+                "parquet_dir": str(raw),
+                "output_dir": str(destination),
+                "documents": 5,
+                "questions": 5,
+                "scan_rows": 100,
+            }))
+            main(["--config", str(cfg), "--documents", "1", "--questions", "1"])
+            suite = json.loads((destination / "suite.json").read_text())
+            self.assertEqual(len(suite["documents"]), 1)
+            self.assertEqual(len(suite["questions"]), 1)
 
 
 if __name__ == "__main__":

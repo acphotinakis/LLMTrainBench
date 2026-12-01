@@ -21,6 +21,18 @@ def write_json(path, value):
     temporary.replace(path)
 
 
+def apply_json_defaults(parser, argv=None):
+    """Load JSON defaults from ``--config`` onto ``parser`` before final parsing."""
+    preliminary, _ = parser.parse_known_args(argv)
+    if not getattr(preliminary, "config", None):
+        return
+    defaults = json.loads(Path(preliminary.config).read_text())
+    allowed = {action.dest for action in parser._actions} - {"help", "config"}
+    if set(defaults) - allowed:
+        parser.error(f"Unknown configuration keys: {sorted(set(defaults) - allowed)}")
+    parser.set_defaults(**defaults)
+
+
 class RunArtifacts:
     def __init__(self, path):
         self.path = Path(path).resolve()

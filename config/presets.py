@@ -1,5 +1,5 @@
 """
-Named sizes for ``scripts/train_transformer.py --preset NAME``.
+Named sizes for ``scripts/train_scratch.py --preset NAME``.
 
 Each preset overrides the matching constants of ``config/config.py`` (same key names), so a
 preset is just "the config you would have typed by hand". Pick one by hardware:
