@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a bug or unexpected behavior in training, evaluation, or UI
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Exact command, preset/config, and error output.
+      placeholder: |
+        uv run python scripts/train_transformer.py --preset tiny --arch modern
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python version, device (MPS / CUDA / CPU).
+      placeholder: "macOS, Python 3.11, MPS"
+    validations:
+      required: false
