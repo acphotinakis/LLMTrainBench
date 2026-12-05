@@ -57,6 +57,29 @@ class BatchTrainingTests(unittest.TestCase):
             self.assertIn("--final-eval-iters 20", line)
             self.assertIn("t_eval_iters=20", line)
 
+    def test_resume_batch_skips_complete_and_resumes_checkpoint(self):
+        import json
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Mark small/qwen25_05b as complete
+            done = root / "small" / "qwen25_05b" / "run_1"
+            done.mkdir(parents=True)
+            (done / "run_status.json").write_text(json.dumps({"status": "complete"}))
+            # Give large/qwen25_05b a valid checkpoint-200
+            ckpt = root / "large" / "qwen25_05b" / "run_1" / "checkpoints" / "checkpoint-200"
+            ckpt.mkdir(parents=True)
+            (ckpt / "trainer_state.json").write_text("{}")
+
+            result = subprocess.run(
+                ["bash", "scripts/run_all_training.sh", "--dry-run", "--resume-batch", str(root)],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertIn("[resume] Skipping completed small/qwen25_05b", result.stdout)
+            self.assertIn(f"--resume {ckpt}", result.stdout)
+            self.assertNotIn(f"--output-dir {root}/small/qwen25_05b", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

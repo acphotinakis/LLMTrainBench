@@ -1,8 +1,11 @@
 import hashlib
 import itertools
 import json
+import os
 import random
+import tempfile
 from collections import Counter
+from contextlib import contextmanager
 from pathlib import Path
 
 from src.financial_eval import normalize_text, normalized_hash, suite_digest
@@ -218,35 +221,66 @@ def token_blocks(documents, encode, eos_id, block_size):
     }
 
 
-def export_hdf5(sample, destination, tokenizer, spec):
+def _encode_batch(tokenizer, texts, num_threads):
+    if hasattr(tokenizer, "encode_ordinary_batch"):
+        return tokenizer.encode_ordinary_batch(texts, num_threads=num_threads)
+    return [tokenizer.encode_ordinary(text) for text in texts]
+
+
+def _file_digest(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+@contextmanager
+def _export_lock(path):
+    handle = path.open("x")
+    try:
+        with handle:
+            yield
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def export_hdf5(sample, destination, tokenizer, spec, batch_size=4096, num_threads=None):
     import h5py
     import numpy as np
 
+    if batch_size < 1:
+        raise ValueError("Tokenization batch_size must be positive.")
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
-    for split, filename in (("train", "train.h5"), ("eval", "val.h5")):
-        with h5py.File(destination / filename, "w") as handle:
-            tokens = handle.create_dataset(
-                "tokens", shape=(0,), maxshape=(None,), dtype="uint32", chunks=True
-            )
-            for doc in sample["documents"]:
-                if doc["split"] == split:
-                    ids = tokenizer.encode_ordinary(doc["text"]) + [tokenizer.eot_token]
+    threads = max(1, min(16, os.cpu_count() or 1)) if num_threads is None else max(1, num_threads)
+    # Stage both files before publication; the manifest is the commit marker.
+    with _export_lock(destination / ".export.lock"), tempfile.TemporaryDirectory(dir=destination, prefix=".hdf5-") as temporary:
+        staged = Path(temporary)
+        files = {}
+        for split, filename in (("train", "train.h5"), ("eval", "val.h5")):
+            texts = [doc["text"] for doc in sample["documents"] if doc["split"] == split]
+            with h5py.File(staged / filename, "w") as handle:
+                tokens = handle.create_dataset("tokens", shape=(0,), maxshape=(None,), dtype="uint32", chunks=True)
+                for start in range(0, len(texts), batch_size):
+                    encoded = _encode_batch(tokenizer, texts[start:start + batch_size], threads)
+                    chunk = np.concatenate([np.asarray(ids + [tokenizer.eot_token], dtype=np.uint32) for ids in encoded])
                     offset = len(tokens)
-                    tokens.resize((offset + len(ids),))
-                    tokens[offset:] = np.asarray(ids, dtype=np.uint32)
-            tokens.attrs["tokenizer"] = json.dumps(spec)
-            tokens.attrs["vocab_size"] = tokenizer.n_vocab
-            tokens.attrs["sample_sha256"] = sample["sample_sha256"]
-    write_json(
-        destination / "data_provenance.json",
-        {
-            "sample_sha256": sample["sample_sha256"],
-            "source_id": sample["source_id"],
-            "source_revision": sample["source_revision"],
-            "tokenizer": spec,
-        },
-    )
+                    tokens.resize((offset + len(chunk),))
+                    tokens[offset:] = chunk
+                tokens.attrs["tokenizer"] = json.dumps(spec)
+                tokens.attrs["vocab_size"] = tokenizer.n_vocab
+                tokens.attrs["sample_sha256"] = sample["sample_sha256"]
+                files[filename] = {"tokens": len(tokens)}
+            files[filename]["sha256"] = _file_digest(staged / filename)
+        provenance = {"sample_sha256": sample["sample_sha256"], "source_id": sample["source_id"],
+                      "source_revision": sample["source_revision"], "tokenizer": spec,
+                      "vocab_size": tokenizer.n_vocab, "files": files}
+        marker = destination / "data_provenance.json"
+        marker.unlink(missing_ok=True)
+        for filename in files:
+            os.replace(staged / filename, destination / filename)
+        write_json(marker, provenance)
 
 
 def parquet_rows(directory, seed=42, buffer_size=10000):
@@ -268,6 +302,66 @@ def parquet_rows(directory, seed=42, buffer_size=10000):
                     buffer[index] = row
     rng.shuffle(buffer)
     yield from buffer
+
+def _hdf5_outputs_ready(destination, sample_sha256):
+    import h5py
+    import numpy as np
+
+    destination = Path(destination)
+    try:
+        provenance = json.loads((destination / "data_provenance.json").read_text())
+        if provenance["sample_sha256"] != sample_sha256:
+            return False
+        for filename in ("train.h5", "val.h5"):
+            info = provenance["files"][filename]
+            path = destination / filename
+            if _file_digest(path) != info["sha256"]:
+                return False
+            with h5py.File(path) as handle:
+                tokens = handle["tokens"]
+                if (tokens.ndim != 1 or tokens.dtype != np.dtype("uint32") or len(tokens) != info["tokens"]
+                        or not len(tokens) or tokens.attrs["sample_sha256"] != sample_sha256
+                        or tokens.attrs["vocab_size"] != provenance["vocab_size"]
+                        or json.loads(tokens.attrs["tokenizer"]) != provenance["tokenizer"]):
+                    return False
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return True
+
+
+def export_jsonl(sample, destination):
+    destination = Path(destination)
+    destination.mkdir(parents=True, exist_ok=True)
+    with _export_lock(destination / ".jsonl.lock"):
+        _export_jsonl(sample, destination)
+
+
+def _export_jsonl(sample, destination):
+    marker = destination / "jsonl_provenance.json"
+    try:
+        existing = json.loads(marker.read_text())
+        if existing["sample_sha256"] == sample["sample_sha256"] and all(
+            _file_digest(destination / filename) == existing["files"][filename]
+            for filename in ("train.jsonl", "valid.jsonl")
+        ):
+            return
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    with tempfile.TemporaryDirectory(dir=destination, prefix=".jsonl-") as temporary:
+        staged = Path(temporary)
+        files = {}
+        for split, filename in (("train", "train.jsonl"), ("eval", "valid.jsonl")):
+            with (staged / filename).open("w") as handle:
+                for doc in sample["documents"]:
+                    if doc["split"] == split:
+                        handle.write(json.dumps({"text": doc["text"]}, ensure_ascii=False) + "\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            files[filename] = _file_digest(staged / filename)
+        marker.unlink(missing_ok=True)
+        for filename in files:
+            os.replace(staged / filename, destination / filename)
+        write_json(marker, {"sample_sha256": sample["sample_sha256"], "files": files})
 
 
 def preparation_main():
@@ -351,15 +445,8 @@ def preparation_main():
             },
         )
     output = Path(args.sample).with_suffix("")
-    output.mkdir(parents=True, exist_ok=True)
-    for split, filename in (("train", "train.jsonl"), ("eval", "valid.jsonl")):
-        with (output / filename).open("w") as handle:
-            for doc in sample["documents"]:
-                if doc["split"] == split:
-                    handle.write(
-                        json.dumps({"text": doc["text"]}, ensure_ascii=False) + "\n"
-                    )
-    if args.hdf5_dir:
+    export_jsonl(sample, output)
+    if args.hdf5_dir and not _hdf5_outputs_ready(args.hdf5_dir, sample["sample_sha256"]):
         from src.tokenizer import DEFAULT_TOKENIZER, tokenizer_from_spec
 
         export_hdf5(

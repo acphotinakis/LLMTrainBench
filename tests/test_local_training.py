@@ -28,6 +28,21 @@ class LocalTrainingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 device_settings("cpu", "nf4")
 
+    def test_cuda_without_bf16_uses_fp32_unless_nf4(self):
+        from unittest.mock import patch
+        import torch
+        from src.local_finetune import device_settings
+
+        with patch("torch.cuda.is_available", return_value=True), \
+             patch("torch.cuda.is_bf16_supported", return_value=False):
+            self.assertEqual(device_settings("cuda", "none"), ("cuda", "none", torch.float32))
+            self.assertEqual(device_settings("cuda", "auto"), ("cuda", "nf4", torch.float16))
+            self.assertEqual(device_settings("cuda", "nf4"), ("cuda", "nf4", torch.float16))
+        with patch("torch.cuda.is_available", return_value=True), \
+             patch("torch.cuda.is_bf16_supported", return_value=True):
+            self.assertEqual(device_settings("cuda", "none"), ("cuda", "none", torch.bfloat16))
+            self.assertEqual(device_settings("cuda", "nf4"), ("cuda", "nf4", torch.bfloat16))
+
     def rows(self):
         return [{"source": f"Document {i} revenue was ${i + 10} million. " * 10,
                  "dataset": "synthetic"} for i in range(20)]
@@ -90,6 +105,36 @@ class LocalTrainingTests(unittest.TestCase):
             with h5py.File(destination / "train.h5") as handle:
                 self.assertEqual(len(handle["tokens"]), stats["tokens"])
                 self.assertEqual(handle["tokens"].attrs["sample_sha256"], sample["sample_sha256"])
+
+    def test_export_hdf5_batch_parallel_matches_single(self):
+        import h5py
+        from src.tokenizer import DEFAULT_TOKENIZER, tokenizer_from_spec
+
+        tok = tokenizer_from_spec(DEFAULT_TOKENIZER)
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = create_sample(self.rows(), Path(tmp) / "sample.json", count=10)
+            out_batched = Path(tmp) / "hdf5_batched"
+            export_hdf5(sample, out_batched, tok, DEFAULT_TOKENIZER, batch_size=3, num_threads=4)
+            for split, filename in (("train", "train.h5"), ("eval", "val.h5")):
+                expected = []
+                for doc in sample["documents"]:
+                    if doc["split"] == split:
+                        expected.extend(tok.encode_ordinary(doc["text"]) + [tok.eot_token])
+                with h5py.File(out_batched / filename) as handle:
+                    self.assertEqual(handle["tokens"][:].tolist(), expected)
+
+    def test_prepare_skips_existing_jsonl_and_hdf5_when_ready(self):
+        from src.tokenizer import DEFAULT_TOKENIZER, tokenizer_from_spec
+        from src.training_data import _hdf5_outputs_ready
+
+        tok = tokenizer_from_spec(DEFAULT_TOKENIZER)
+        with tempfile.TemporaryDirectory() as tmp:
+            sample = create_sample(self.rows(), Path(tmp) / "sample.json", count=10)
+            hdf5_dir = Path(tmp) / "hdf5"
+            self.assertFalse(_hdf5_outputs_ready(hdf5_dir, sample["sample_sha256"]))
+            export_hdf5(sample, hdf5_dir, tok, DEFAULT_TOKENIZER)
+            self.assertTrue(_hdf5_outputs_ready(hdf5_dir, sample["sample_sha256"]))
+            self.assertFalse(_hdf5_outputs_ready(hdf5_dir, "wrong-sha"))
 
     def test_run_files_are_incremental_and_environment_needs_no_pip(self):
         with tempfile.TemporaryDirectory() as tmp:

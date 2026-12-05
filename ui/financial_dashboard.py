@@ -18,9 +18,14 @@ from ui.financial_results import (
     RESULTS_ROOT,
     aggregate_results,
     discover_tests,
+    infer_size_label,
     load_collection,
+    load_training_runs,
     paired_changes,
+    paired_passage_deltas,
     paired_questions,
+    qa_by_category,
+    qa_transition_summary,
 )
 
 METRICS = {
@@ -90,6 +95,15 @@ def main() -> None:
     if frame.empty:
         st.info('Select at least one model family and configuration.')
         return
+    train_summaries, train_curves = load_training_runs(data.config)
+    train_summary_df = pd.DataFrame([r for r in train_summaries if r['model'] in selected])
+    if not train_summary_df.empty and 'test' in frame.columns and 'test' in train_summary_df.columns:
+        merge_cols = [c for c in ('training_input_tokens', 'supervised_targets', 'optimizer_steps',
+                                  'train_runtime_seconds', 'train_tokens_per_second', 'trainable_parameters')
+                      if c in train_summary_df.columns]
+        if merge_cols:
+            frame = frame.merge(train_summary_df[['test', 'model', *merge_cols]].drop_duplicates(['test', 'model']),
+                                on=['test', 'model'], how='left')
     st.warning('These extraction evaluations do not measure broad financial reasoning or establish statistical significance.')
     if aggregate:
         st.info('All tests: QA is weighted by question count; bits per byte is weighted by UTF-8 bytes. Repeated questions count again. Evaluation time is summed and peak memory is the maximum. Model IDs and dtypes remain separate.')
@@ -104,8 +118,8 @@ def main() -> None:
     cards[2].metric('Lowest bits per byte', f'{best_bpb.bits_per_byte:.3f}' if best_bpb is not None else 'Unavailable')
     cards[2].caption(f'{best_bpb.model} / {best_bpb["mode"]}' if best_bpb is not None else 'Complete passage samples required')
     cards[3].metric('Questions per configuration', ' / '.join(str(n) for n in sorted(frame.question_count.unique())))
-    overview, adaptation, answers, prose, provenance = st.tabs([
-        'Overview', 'Adaptation impact', 'Answer explorer', 'Passage scores', 'Protocol & provenance',
+    overview, adaptation, answers, prose, training_tab, provenance = st.tabs([
+        'Overview', 'Adaptation impact', 'Answer explorer', 'Passage scores', 'Training cost', 'Protocol & provenance',
     ])
     with overview:
         left, right = st.columns(2)
@@ -123,6 +137,44 @@ def main() -> None:
         st.download_button('Download filtered comparison CSV', frame.to_csv(index=False), 'financial_comparison.csv', 'text/csv')
         resource = st.selectbox('Resource metric', ['seconds', 'peak_allocated_gib'], format_func=lambda key: METRICS[key])
         st.altair_chart(comparison_chart(frame, resource), width='stretch')
+
+        st.subheader('Quality vs. cost Pareto scatter')
+        x_options = [c for c in ('model_parameters', 'peak_allocated_gib', 'seconds', 'training_input_tokens', 'train_runtime_seconds')
+                     if c in frame.columns and frame[c].notna().any()]
+        y_options = [c for c in ('bits_per_byte', 'qa_accuracy') if c in frame.columns and frame[c].notna().any()]
+        if x_options and y_options:
+            p_col1, p_col2 = st.columns(2)
+            pareto_y = p_col1.selectbox('Quality metric', y_options, format_func=lambda k: METRICS[k], key='pareto_y')
+            pareto_x = p_col2.selectbox('Cost / scale metric', x_options, key='pareto_x')
+            pareto_df = frame.dropna(subset=[pareto_x, pareto_y])
+            if not pareto_df.empty:
+                x_scale = alt.Scale(type='log') if pareto_x == 'model_parameters' and (pareto_df[pareto_x] > 0).all() else alt.Scale()
+                pareto_chart = alt.Chart(pareto_df).mark_circle(size=120).encode(
+                    x=alt.X(f'{pareto_x}:Q', scale=x_scale, title=pareto_x),
+                    y=alt.Y(f'{pareto_y}:Q', title=METRICS[pareto_y]),
+                    color=alt.Color('model:N', title='Model'),
+                    shape=alt.Shape('mode:N', title='Mode'),
+                    tooltip=['model:N', 'mode:N', alt.Tooltip(f'{pareto_x}:Q', format=',.2f'), alt.Tooltip(f'{pareto_y}:Q', format='.3f')],
+                ).properties(height=280)
+                st.altair_chart(pareto_chart, width='stretch')
+
+        raw_df = pd.DataFrame([r for r in data.rows if r['model'] in selected and r['mode'] in modes])
+        if not raw_df.empty and 'test' in raw_df.columns:
+            raw_df['size'] = raw_df['test'].map(infer_size_label)
+            scale_df = raw_df.dropna(subset=['size'])
+            if scale_df['size'].nunique() > 1:
+                st.subheader('Data-scaling curves (small → medium → large)')
+                scale_metric = st.selectbox('Scaling metric', ['bits_per_byte', 'qa_accuracy'],
+                                            format_func=lambda k: METRICS[k], key='scale_metric')
+                scale_chart = alt.Chart(scale_df.dropna(subset=[scale_metric])).mark_line(point=True).encode(
+                    x=alt.X('size:N', sort=['small', 'medium', 'large'], title='Dataset scale'),
+                    y=alt.Y(f'{scale_metric}:Q', title=METRICS[scale_metric]),
+                    color=alt.Color('model:N', title='Model'),
+                    strokeDash=alt.StrokeDash('mode:N', sort=['adapted', 'baseline'], title='Configuration'),
+                    tooltip=['model:N', 'mode:N', 'size:N', alt.Tooltip(f'{scale_metric}:Q', format='.3f')],
+                ).properties(height=280)
+                st.altair_chart(scale_chart, width='stretch')
+
     with adaptation:
         changes = pd.DataFrame(paired_changes([r for r in data.rows if r['model'] in selected and r['mode'] in modes]))
         if changes.empty:
@@ -138,6 +190,48 @@ def main() -> None:
                 st.altair_chart(chart, width='stretch')
             st.dataframe(changes, hide_index=True, width='stretch')
             st.caption('BPB reduction (%) = 100 × (baseline − adapted) / baseline. No aggregate winner is computed across these different metrics.')
+
+        qa_filtered = [r for r in data.qa if r['model'] in selected and r['mode'] in modes]
+        transitions = pd.DataFrame(qa_transition_summary(qa_filtered))
+        if not transitions.empty:
+            st.subheader('QA outcome transitions (baseline → adapted)')
+            long_trans = transitions.melt(
+                id_vars=[c for c in ('test', 'model', 'net_flips', 'total') if c in transitions.columns],
+                value_vars=['Improved', 'Both correct', 'Both incorrect', 'Regressed'],
+                var_name='outcome', value_name='count',
+            )
+            trans_chart = alt.Chart(long_trans).mark_bar().encode(
+                y=alt.Y('model:N', title=None),
+                x=alt.X('count:Q', stack='normalize', title='Share of questions', axis=alt.Axis(format='.0%')),
+                color=alt.Color('outcome:N', scale=alt.Scale(
+                    domain=['Improved', 'Both correct', 'Both incorrect', 'Regressed'],
+                    range=['#16a085', '#7f8c8d', '#bdc3c7', '#c0392b'],
+                ), title='Outcome'),
+                tooltip=['model:N', 'outcome:N', 'count:Q'],
+            ).properties(height=200)
+            st.altair_chart(trans_chart, width='stretch')
+            st.dataframe(transitions, hide_index=True, width='stretch')
+
+        cat_rows = pd.DataFrame(qa_by_category(qa_filtered))
+        if not cat_rows.empty:
+            st.subheader('Category × Model QA heatmap')
+            cat_metric = st.selectbox('Category metric', ['qa_accuracy', 'qa_change_pp'], key='cat_metric')
+            heat_df = cat_rows.dropna(subset=[cat_metric])
+            if cat_metric == 'qa_change_pp':
+                heat_df = heat_df[heat_df['mode'] == 'adapted']
+            else:
+                heat_df = heat_df.assign(model_mode=heat_df['model'] + ' (' + heat_df['mode'] + ')')
+            x_col = 'model:N' if cat_metric == 'qa_change_pp' else 'model_mode:N'
+            if not heat_df.empty:
+                heatmap = alt.Chart(heat_df).mark_rect().encode(
+                    x=alt.X(x_col, title=None),
+                    y=alt.Y('category:N', title='Question category'),
+                    color=alt.Color(f'{cat_metric}:Q', title=cat_metric,
+                                    scale=alt.Scale(scheme='redyellowgreen')),
+                    tooltip=['model:N', 'mode:N', 'category:N', 'question_count:Q', alt.Tooltip(f'{cat_metric}:Q', format='.2f')],
+                ).properties(height=max(180, 28 * heat_df['category'].nunique()))
+                st.altair_chart(heatmap, width='stretch')
+
     with answers:
         st.caption('Saved whole-response scores are preserved. Numeric scales normalize, but currency, units, and extra explanation can change correctness. Raw output is shown with whitespace intact.')
         model = st.selectbox('Inspect model', selected, key='question_model')
@@ -173,10 +267,54 @@ def main() -> None:
         if passages.empty:
             st.info('No saved passage scores are available.')
         else:
+            deltas_df = pd.DataFrame(paired_passage_deltas(
+                [r for r in data.prose if r['model'] in selected and r['test'] == passage_test]
+            ))
+            if not deltas_df.empty:
+                st.subheader('Per-passage BPB delta distribution (adapted − baseline)')
+                box = alt.Chart(deltas_df).mark_boxplot(extent='min-max', size=36).encode(
+                    x=alt.X('model:N', title=None),
+                    y=alt.Y('bpb_change:Q', title='BPB change (negative is better)'),
+                    color=alt.Color('model:N', legend=None),
+                )
+                points = alt.Chart(deltas_df).mark_circle(size=45, opacity=0.65).encode(
+                    x=alt.X('model:N', title=None),
+                    y=alt.Y('bpb_change:Q'),
+                    color=alt.Color('model:N', legend=None),
+                    tooltip=['model:N', 'id:N', alt.Tooltip('baseline_bpb:Q', format='.3f'),
+                             alt.Tooltip('adapted_bpb:Q', format='.3f'), alt.Tooltip('bpb_change:Q', format='.3f')],
+                )
+                st.altair_chart((box + points).properties(height=260), width='stretch')
+
             st.dataframe(passages.drop(columns=['text']), hide_index=True, width='stretch')
             passage_id = st.selectbox('Inspect passage', sorted(passages.id.unique()))
             st.text(passages[passages.id == passage_id].iloc[0]['text'])
             st.altair_chart(comparison_chart(cast(pd.DataFrame, passages.loc[passages.id == passage_id]), 'bits_per_byte'), width='stretch')
+    with training_tab:
+        st.caption('Training cost, throughput, and loss curves loaded from run_dir artifacts linked in evaluation_config.json.')
+        if train_summary_df.empty:
+            st.info('No local training run directories were found for the selected evaluation.')
+        else:
+            st.subheader('Training cost and throughput')
+            st.dataframe(train_summary_df, hide_index=True, width='stretch')
+        curves_df = pd.DataFrame([r for r in train_curves if r['model'] in selected])
+        if not curves_df.empty:
+            st.subheader('Training & validation loss curves')
+            x_axis = st.selectbox('Loss x-axis', [c for c in ('step', 'training_input_tokens') if c in curves_df.columns and curves_df[c].notna().any()], key='loss_x')
+            loss_long = curves_df.melt(
+                id_vars=[c for c in ('test', 'model', x_axis) if c in curves_df.columns],
+                value_vars=['loss', 'eval_loss'],
+                var_name='split', value_name='loss_value',
+            ).dropna(subset=['loss_value', x_axis])
+            if not loss_long.empty:
+                loss_chart = alt.Chart(loss_long).mark_line(point=True).encode(
+                    x=alt.X(f'{x_axis}:Q', title=x_axis),
+                    y=alt.Y('loss_value:Q', title='Loss'),
+                    color=alt.Color('model:N', title='Model'),
+                    strokeDash=alt.StrokeDash('split:N', title='Split'),
+                    tooltip=['model:N', 'split:N', alt.Tooltip(f'{x_axis}:Q', format=',.0f'), alt.Tooltip('loss_value:Q', format='.4f')],
+                ).properties(height=300)
+                st.altair_chart(loss_chart, width='stretch')            
     with provenance:
         st.write('This pilot uses greedy generation, no chat template, and a shared 1,024-token context budget. Different tokenizers still affect rolling windows. Model sizes differ; BPB is not an isolated architecture test.')
         st.write('Training/validation exact document hashes were excluded when building the frozen suite. Near duplicates and contamination from original base-model pretraining are not ruled out.')

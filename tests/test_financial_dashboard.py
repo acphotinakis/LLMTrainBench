@@ -156,3 +156,126 @@ class CollectionTests(SavedResultsFixture):
             folder.mkdir(parents=True)
             (folder / 'comparison.json').write_text('[]')
             self.assertEqual(discover_tests(Path(tmp)), [folder])
+
+    def test_new_metrics_and_training_run_loading(self):
+        from ui.financial_results import (
+            infer_size_label,
+            load_training_runs,
+            paired_passage_deltas,
+            qa_by_category,
+            qa_transition_summary,
+        )
+
+        self.assertEqual(infer_size_label('small_eval'), 'small')
+        self.assertEqual(infer_size_label('financial_large_v1'), 'large')
+        self.assertIsNone(infer_size_label('custom'))
+
+        qa_samples = [
+            {'test': 'small', 'model': 'qwen', 'mode': 'baseline', 'id': 'q1',
+             'context': 'c', 'question': 'q', 'answers': ['1'], 'response': '0', 'correct': 0, 'category': 'Revenue'},
+            {'test': 'small', 'model': 'qwen', 'mode': 'adapted', 'id': 'q1',
+             'context': 'c', 'question': 'q', 'answers': ['1'], 'response': '1', 'correct': 1, 'category': 'Revenue'},
+            {'test': 'small', 'model': 'qwen', 'mode': 'baseline', 'id': 'q2',
+             'context': 'c', 'question': 'q', 'answers': ['2'], 'response': '2', 'correct': 1, 'category': 'Cash'},
+            {'test': 'small', 'model': 'qwen', 'mode': 'adapted', 'id': 'q2',
+             'context': 'c', 'question': 'q', 'answers': ['2'], 'response': '2', 'correct': 1, 'category': 'Cash'},
+        ]
+        trans = qa_transition_summary(qa_samples)
+        self.assertEqual(trans[0]['Improved'], 1)
+        self.assertEqual(trans[0]['Both correct'], 1)
+        self.assertEqual(trans[0]['net_flips'], 1)
+
+        cats = {(r['category'], r['mode']): r for r in qa_by_category(qa_samples)}
+        self.assertAlmostEqual(cats[('Revenue', 'adapted')]['qa_change_pp'], 100.0)
+        self.assertAlmostEqual(cats[('Cash', 'adapted')]['qa_change_pp'], 0.0)
+
+        prose = [
+            {'test': 'small', 'model': 'qwen', 'mode': 'baseline', 'id': 'p1', 'bytes': 10, 'bits_per_byte': 2.5},
+            {'test': 'small', 'model': 'qwen', 'mode': 'adapted', 'id': 'p1', 'bytes': 10, 'bits_per_byte': 2.0},
+        ]
+        deltas = paired_passage_deltas(prose)
+        self.assertEqual(len(deltas), 1)
+        self.assertAlmostEqual(deltas[0]['bpb_change'], -0.5)
+
+        with TemporaryDirectory() as tmp:
+            run_dir = Path(tmp) / 'run_1'
+            run_dir.mkdir()
+            (run_dir / 'metrics.json').write_text(json.dumps({
+                'training': {'training_input_tokens': 1000, 'wall_seconds': 10.0, 'optimizer_steps': 5},
+            }))
+            (run_dir / 'token_counts.json').write_text(json.dumps({
+                'training_input_tokens': 1000, 'supervised_targets': 990, 'optimizer_steps': 5,
+            }))
+            (run_dir / 'run_config.json').write_text(json.dumps({
+                'trainable_parameters': 100, 'total_parameters': 10000,
+            }))
+            (run_dir / 'trainer_log.json').write_text(json.dumps([
+                {'step': 1, 'loss': 3.5, 'training_input_tokens': 200},
+                {'step': 5, 'loss': 2.5, 'eval_loss': 2.6, 'training_input_tokens': 1000},
+            ]))
+            cfg = {'tests': {'small': {'runs': [{'label': 'qwen', 'kind': 'peft', 'run_dir': str(run_dir)}]}}}
+            summaries, curves = load_training_runs(cfg)
+            self.assertEqual(len(summaries), 1)
+            self.assertEqual(summaries[0]['training_input_tokens'], 1000)
+            self.assertAlmostEqual(summaries[0]['train_tokens_per_second'], 100.0)
+            self.assertEqual(summaries[0]['trainable_parameters'], 100)
+            self.assertEqual(len(curves), 2)
+            # The evaluator's PEFT records expose adapter/training_config, not top-level run_dir.
+            for entry in [
+                {'label': 'qwen', 'adapter': str(run_dir / 'adapter'), 'training_config': {'run_dir': str(run_dir)}},
+                {'label': 'qwen', 'adapter': str(run_dir / 'adapter')},
+            ]:
+                summaries, curves = load_training_runs({'tests': {'small': {'runs': [entry]}}})
+                self.assertEqual(len(summaries), 1)
+                self.assertEqual(summaries[0]['training_input_tokens'], 1000)
+                self.assertEqual(len(curves), 2)
+
+    def test_dashboard_renders_new_charts_with_synthetic_results(self):
+        from unittest.mock import patch
+
+        from streamlit.testing.v1 import AppTest
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for size, acc_base, acc_ad, bpb_base, bpb_ad in [
+                ('small', 0.2, 0.5, 2.5, 2.1),
+                ('large', 0.3, 0.7, 2.4, 1.9),
+            ]:
+                test_dir = root / size
+                run_dir = root / f'train_{size}'
+                run_dir.mkdir(parents=True)
+                (run_dir / 'metrics.json').write_text(json.dumps({'training': {'training_input_tokens': 500, 'wall_seconds': 5.0}}))
+                (run_dir / 'token_counts.json').write_text(json.dumps({'training_input_tokens': 500, 'supervised_targets': 495, 'optimizer_steps': 5}))
+                (run_dir / 'run_config.json').write_text(json.dumps({'trainable_parameters': 50, 'total_parameters': 5000}))
+                (run_dir / 'trainer_log.json').write_text(json.dumps([{'step': 1, 'loss': 3.0, 'eval_loss': 3.1, 'training_input_tokens': 500}]))
+                test_dir.mkdir(parents=True)
+                rows = [
+                    {'model': 'qwen', 'model_id': 'Qwen/Qwen2.5-0.5B', 'mode': 'baseline', 'suite_sha256': f'sha_{size}',
+                     'qa_accuracy': acc_base, 'bits_per_byte': bpb_base, 'seconds': 1.0, 'peak_allocated_gib': 1.2,
+                     'model_parameters': 5000, 'question_count': 1, 'document_count': 1, 'dtype': 'torch.float32'},
+                    {'model': 'qwen', 'model_id': 'Qwen/Qwen2.5-0.5B', 'mode': 'adapted', 'suite_sha256': f'sha_{size}',
+                     'qa_accuracy': acc_ad, 'bits_per_byte': bpb_ad, 'seconds': 1.1, 'peak_allocated_gib': 1.3,
+                     'model_parameters': 5000, 'question_count': 1, 'document_count': 1, 'dtype': 'torch.float32'},
+                ]
+                (test_dir / 'comparison.json').write_text(json.dumps(rows))
+                (test_dir / 'evaluation_config.json').write_text(json.dumps({
+                    'suite_sha256': f'sha_{size}',
+                    'runs': [{'label': 'qwen', 'kind': 'peft', 'run_dir': str(run_dir)}],
+                }))
+                for mode, acc, bpb in [('baseline', acc_base, bpb_base), ('adapted', acc_ad, bpb_ad)]:
+                    mdir = test_dir / f'qwen_{mode}'
+                    mdir.mkdir()
+                    samples = [
+                        {'task': 'financial_qa', 'doc': {'id': 'q1', 'context': 'c', 'question': 'q', 'answers': ['1'], 'category': 'Revenue'},
+                         'filtered_resps': ['1' if acc >= 0.5 else '0'], 'acc': 1.0 if acc >= 0.5 else 0.0},
+                        {'task': 'financial_prose', 'doc': {'id': 'p1', 'text': 'hello'},
+                         'bits_per_byte': [-bpb * 5 * math.log(2), 5]},
+                    ]
+                    (mdir / 'samples.jsonl').write_text(''.join(json.dumps(s) + '\n' for s in samples))
+            with patch('ui.financial_results.RESULTS_ROOT', root), \
+                 patch('ui.financial_results.DEFAULT_RUN', root / 'small'), \
+                 patch('ui.financial_results.discover_tests', return_value=[root / 'small', root / 'large']):
+                app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'ui/financial_dashboard.py')).run(timeout=20)
+                self.assertFalse(app.exception)
+                app.selectbox(key='evaluation_test').set_value('All tests').run()
+                self.assertFalse(app.exception)

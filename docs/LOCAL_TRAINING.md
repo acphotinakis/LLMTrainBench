@@ -28,6 +28,11 @@ shard names/sizes, not complete corpus contents. Selected texts carry hashes.
 Exact exclusion does not detect near duplicates.
 
 Each experiment owns `data/sample.json`, raw-text JSONL exports, and HDF5 files.
+Exports are staged before publication and reused only after manifest/checksum
+validation. HDF5 checks also verify token counts, tokenizer metadata, vocabulary,
+and sample hash. Partial or corrupt exports are rebuilt on retry; older exports
+without checksum manifests are regenerated once. Export locks prevent competing
+writers; inspect stale locks after an abrupt process kill before retrying.
 Scratch uses its matching HDF5 files and sample provenance; PEFT retokenizes text
 for each base model. Recipes reserve 5% for validation. Data preparation stops
 being available once attempts are registered, preventing accidental changes

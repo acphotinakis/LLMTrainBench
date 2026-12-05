@@ -85,7 +85,10 @@ def device_settings(requested="auto", quantization="auto"):
         raise ValueError("NF4 bitsandbytes training requires CUDA; use --quantization none on MPS/CPU.")
     dtype = torch.float32
     if requested == "cuda":
-        dtype = torch.bfloat16 if torch.cuda.is_bf16_supported(including_emulation=False) else torch.float16
+        if torch.cuda.is_bf16_supported(including_emulation=False):
+            dtype = torch.bfloat16
+        elif quantization == "nf4":
+            dtype = torch.float16
     return requested, quantization, dtype
 
 
