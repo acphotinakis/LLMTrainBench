@@ -54,10 +54,19 @@ def main() -> None:
     st.caption('Scratch runs compare random initialization with trained weights; pretrained runs compare the base model with its adapter. Unavailable CUDA memory measurements are left blank.')
     run_paths = discover_tests()
     if not run_paths:
-        st.error(f'No saved comparison.json files found under {RESULTS_ROOT}.')
+        st.error(f'No saved comparison.json files found under {RESULTS_ROOT} or experiments/*/evaluations/.')
         return
-    tests = {str(p.relative_to(RESULTS_ROOT)): p for p in run_paths}
-    default = str(DEFAULT_RUN.relative_to(RESULTS_ROOT))
+    def experiment_name(path):
+        if path.parent.parent.name == 'evaluations' and path.parent.parent.parent.parent.name == 'experiments':
+            return path.parent.parent.parent.name
+        return 'Legacy results'
+
+    experiments = sorted({experiment_name(path) for path in run_paths})
+    experiment = st.sidebar.selectbox('Experiment', ['All experiments and legacy', *experiments], key='results_experiment')
+    if experiment != 'All experiments and legacy':
+        run_paths = [path for path in run_paths if experiment_name(path) == experiment]
+    tests = {str(p.relative_to(RESULTS_ROOT)) if p.is_relative_to(RESULTS_ROOT) else str(p): p for p in run_paths}
+    default = str(DEFAULT_RUN.relative_to(RESULTS_ROOT)) if DEFAULT_RUN.is_relative_to(RESULTS_ROOT) else str(DEFAULT_RUN)
     options = list(tests) + ['All tests']
     choice = st.sidebar.selectbox('Evaluation test', options,
                                   index=options.index(default) if default in options else 0,

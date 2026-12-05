@@ -239,9 +239,8 @@ logs/
 /runs/
 
 
-<<<<<<< Updated upstream
 llm_flow_evaluation/
 pyproject.toml
-=======
-llm_flow_evaluation/
->>>>>>> Stashed changes
+
+# Named experiment data, model attempts, and evaluation snapshots
+/experiments/

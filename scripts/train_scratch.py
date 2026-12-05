@@ -124,8 +124,13 @@ def get_device_report(device: str) -> str:
             f"GPU capability: {props.major}.{props.minor}",
             f"Total VRAM: {total_vram_gib:.2f} GiB",
         ])
+    elif device.startswith('mps'):
+        lines.append("GPU: Apple GPU via Metal (MPS)")
+        lines.append("CUDA is not required for Apple GPU training.")
+    elif device.startswith('xla'):
+        lines.append("Accelerator: XLA")
     else:
-        lines.append("GPU name: N/A (running without CUDA)")
+        lines.append("Compute: CPU")
 
     return "\n".join(lines)
 
@@ -402,6 +407,21 @@ def as_float(value: Any) -> float | None:
 
 @torch.no_grad()
 def estimate_loss(
+    model: torch.nn.Module,
+    train_config: dict[str, Any],
+    steps: int,
+    rank: int = 0,
+    world_size: int = 1,
+) -> dict[str, float]:
+    state = np.random.get_state()
+    try:
+        np.random.seed(1729)
+        return _estimate_loss(model, train_config, steps, rank, world_size)
+    finally:
+        np.random.set_state(state)
+
+
+def _estimate_loss(
     model: torch.nn.Module,
     train_config: dict[str, Any],
     steps: int,
@@ -942,7 +962,8 @@ def main() -> None:
                 exported = unique_output_path(args.out_path)
                 export_checkpoint(modified_model_out_path, exported)
                 print(f"Exported final checkpoint to {exported}")
-            finish_scratch_run(run, train_config, train_loss, dev_loss, time.perf_counter() - training_started)
+            finish_scratch_run(run, train_config, train_loss, dev_loss, time.perf_counter() - training_started,
+                               validation_steps=args.final_eval_iters)
             print(get_peak_memory_report(train_config['device']))
             print(f"Finished training. Train loss: {train_loss:.4f}, Dev loss: {dev_loss:.4f}")
             if train_config.get("sample_prompt"):

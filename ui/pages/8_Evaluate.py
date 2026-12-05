@@ -1,5 +1,5 @@
 """Launch financial evaluation for saved scratch and PEFT runs."""
 
-from ui.evaluation_page import main
+from ui.experiment_page import evaluate as main
 
 main()

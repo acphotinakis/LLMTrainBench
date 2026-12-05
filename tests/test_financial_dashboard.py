@@ -4,6 +4,7 @@ import math
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from ui.financial_results import (
     DEFAULT_RUN,
@@ -13,7 +14,43 @@ from ui.financial_results import (
 )
 
 
-class FinancialDashboardTests(unittest.TestCase):
+class SavedResultsFixture(unittest.TestCase):
+    """Synthetic exports keep viewer tests independent of downloaded experiments."""
+
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        rows = []
+        for model, baseline, adapted in [('qwen', 5, 13), ('pythia', 8, 5), ('smollm2', 4, 6)]:
+            for mode, correct in [('baseline', baseline), ('adapted', adapted)]:
+                samples = []
+                for index in range(20):
+                    text = f'Company {index} reported $12 million in revenue.'
+                    samples.append({'task': 'financial_prose', 'doc': {'id': f'p{index}', 'text': text},
+                                    'bits_per_byte': [-len(text.encode()) * math.log(2), len(text.encode())]})
+                    samples.append({'task': 'financial_qa', 'doc': {'id': f'q{index}', 'context': text,
+                                    'question': 'What amount?', 'answers': ['$12 million']},
+                                    'filtered_resps': [' $12 million' if index < correct else '$0'],
+                                    'acc': int(index < correct)})
+                folder = root / f'{model}_{mode}'
+                folder.mkdir()
+                (folder / 'samples.jsonl').write_text(''.join(json.dumps(s) + '\n' for s in samples))
+                rows.append({'model': model, 'model_id': model, 'mode': mode, 'suite_sha256': 'synthetic',
+                             'qa_accuracy': correct / 20, 'bits_per_byte': 1.0, 'seconds': 2.0,
+                             'peak_allocated_gib': 1.0, 'question_count': 20, 'document_count': 20,
+                             'dtype': 'float32'})
+        (root / 'comparison.json').write_text(json.dumps(rows))
+        (root / 'evaluation_config.json').write_text(json.dumps({'suite_sha256': 'synthetic'}))
+        self.enterContext(patch(f'{__name__}.DEFAULT_RUN', root))
+        self.enterContext(patch('ui.financial_results.DEFAULT_RUN', root))
+        from ui.financial_results import discover_tests
+
+        self.enterContext(patch('ui.financial_results.discover_tests',
+                                side_effect=lambda source=None: discover_tests(source) if source else [root]))
+
+
+class FinancialDashboardTests(SavedResultsFixture):
     def test_saved_run_and_byte_weighted_scores(self):
         data = load_results(DEFAULT_RUN)
         self.assertEqual(len(data.rows), 6)
@@ -65,7 +102,7 @@ class FinancialDashboardTests(unittest.TestCase):
         self.assertTrue(app.info)
 
 
-class CollectionTests(unittest.TestCase):
+class CollectionTests(SavedResultsFixture):
     def test_all_tests_weight_scores_and_keep_samples_and_pairs_separate(self):
         from unittest.mock import patch
 

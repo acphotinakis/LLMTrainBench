@@ -7,6 +7,12 @@ from unittest.mock import patch
 from streamlit.testing.v1 import AppTest
 
 
+def legacy_evaluation_app():
+    from ui.evaluation_page import main
+
+    main()
+
+
 class EvaluationPageTests(unittest.TestCase):
     def test_launcher_writes_exact_manifest_and_rejects_changed_suite(self):
         from ui.evaluation_page import launch_evaluation
@@ -42,7 +48,7 @@ class EvaluationPageTests(unittest.TestCase):
         ), patch("ui.evaluation_page.launch_evaluation") as launch, patch(
             "ui.jobs.status", return_value="none"
         ), patch("ui.jobs.gpu_busy", return_value=None), patch("ui.jobs.tail_log", return_value=""):
-            app = AppTest.from_file(str(Path("ui/pages/8_Evaluate.py").resolve())).run()
+            app = AppTest.from_function(legacy_evaluation_app).run()
             self.assertFalse(app.exception)
             self.assertFalse(any("No checkpoints" in x.value for x in app.warning))
             app.button(key="launch_financial").click().run()
@@ -56,7 +62,7 @@ class EvaluationPageTests(unittest.TestCase):
         ), patch("ui.jobs.status", return_value="none"), patch(
             "ui.jobs.gpu_busy", return_value=None
         ), patch("ui.jobs.tail_log", return_value=""):
-            app = AppTest.from_file(str(Path("ui/pages/8_Evaluate.py").resolve())).run()
+            app = AppTest.from_function(legacy_evaluation_app).run()
             self.assertFalse(app.exception)
             self.assertTrue(app.button(key="launch_financial").disabled)
 

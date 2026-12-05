@@ -1,3 +1,4 @@
+import json
 import runpy
 import sys
 import unittest
@@ -23,7 +24,9 @@ class ModelEntrypointTests(unittest.TestCase):
                 self.assertEqual(args.model_id, model)
                 self.assertEqual(args.device, "auto")
                 self.assertEqual(args.max_steps, 100)
-                self.assertEqual(args.batch_size * args.grad_accum, 8)
+                config = json.loads(Path(config_path).read_text())
+                self.assertEqual(args.batch_size, config["batch_size"])
+                self.assertEqual(args.grad_accum, config["grad_accum"])
 
     def test_cli_overrides_config_budget_and_output(self):
         args = self.invoke(

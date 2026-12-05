@@ -131,7 +131,10 @@ def paired_questions(samples: list[Record], model: str) -> list[Record]:
 
 def discover_tests(root: Path = RESULTS_ROOT) -> list[Path]:
     """Find completed or partial comparison exports, including nested test folders."""
-    return sorted({p.parent for p in root.rglob('comparison.json')}, reverse=True)
+    paths = {p.parent for p in root.rglob('comparison.json')}
+    if root == RESULTS_ROOT:
+        paths.update(p.parent for p in (ROOT / 'experiments').glob('*/evaluations/*/results/comparison.json'))
+    return sorted(paths, reverse=True)
 
 
 def load_collection(paths: list[Path], root: Path = RESULTS_ROOT) -> EvaluationResults:

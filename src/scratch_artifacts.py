@@ -72,13 +72,23 @@ def setup_scratch_run(args, config):
     return run
 
 
-def finish_scratch_run(run, config, train_loss, dev_loss, elapsed):
+def finish_scratch_run(run, config, train_loss, dev_loss, elapsed, validation_steps=None):
     baseline = json.loads((run.path / "baseline_metrics.json").read_text())
     run.write("metrics.json", {"baseline": baseline,
                                 "adapted": {"train_loss": train_loss, "eval_loss": dev_loss,
                                             "eval_perplexity": math.exp(dev_loss) if dev_loss < 700 else None},
                                 "loss_change": dev_loss - baseline["eval_loss"],
-                                "training": {**config["token_counts"], "run_wall_seconds": elapsed}})
+                                "training": {**config["token_counts"], "run_wall_seconds": elapsed},
+                                "validation_protocol": None if validation_steps is None else {
+                                    "method": "fixed_seed_hdf5_v1", "seed": 1729,
+                                    "batches": validation_steps, "batch_size": config["t_batch_size"],
+                                    "context": config["t_context_length"],
+                                    "world_size": config.get("world_size", 1),
+                                    "dtype": "float32",
+                                    "model_dimensions": {key: config.get(key) for key in
+                                                         ("arch", "n_embed", "n_head", "n_blocks", "context_length", "vocab_size")},
+                                    "device": config["device"].split(":")[0],
+                                }})
     run.write("token_counts.json", config["token_counts"])
     run.write("model/config.json", config)
     run.write("model/tokenizer_spec.json", config["tokenizer"])
