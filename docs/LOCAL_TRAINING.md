@@ -71,6 +71,43 @@ attempt; explicitly select your longer successful run before the final study.
 Test scores never choose attempts automatically. Missing models make the default
 evaluation fail; `evaluate --models qwen pythia` explicitly permits a subset.
 
+## Batch training and resume
+
+`scripts/run_all_training.sh` now launches named experiments by default, including
+both Qwen sizes. It initializes all sizes, freezes every suite, prepares shared
+data, and trains the models sequentially. Use `--experiment-prefix cloud_financial`
+for `experiments/cloud_financial_<size>_v1/`. Size, model set, smoke profile, and
+raw source must match existing definitions; choose a new prefix otherwise.
+
+Your existing `--gpus`, batch/accumulation, and scratch step/evaluation/checkpoint
+options are forwarded. `--dry-run` prints without writing files. `--smoke` uses
+20 documents (20% validation), two test questions, tiny scratch dimensions, and
+two updates, while still loading full pretrained base weights. `--sizes small`
+and `--models scratch` limit code-only tests. Add `--evaluate` to score selected
+runs after training; evaluation is otherwise a separate step.
+
+Repeat the same options with `--resume`: complete jobs are validated and skipped;
+unfinished attempts resume the newest usable checkpoint without changing their
+attempt ID. Settings and GPU count must match. Partial checkpoints are skipped;
+without a usable checkpoint, a failed registry record is preserved and a fresh
+attempt is started with a console message. Use `experiment.py train NAME --model
+MODEL --resume attempt_001` for an explicit incomplete attempt. Resume history is
+recorded. Scratch data order still restarts; bit-for-bit continuation is not
+guaranteed. LoRA checkpoints already at their budget are finalized without an
+extra optimizer update. Evaluated attempts cannot be modified in place.
+
+Preparation reuse also audits newly available frozen holdouts, failing on overlap
+rather than silently reusing a contaminated sample. Per-model kernel leases
+prevent duplicate live training processes and release on process exit even if
+their files remain. The global preservation lease serializes snapshot/cleanup
+operations so parallel evaluations can safely save their selections.
+
+Legacy `--resume-batch runs/batch_...` delegates to `run_legacy_training.sh`, keeping
+the old layout. It does not migrate data or checkpoints into a new experiment.
+Default Makefile evaluation uses named experiments; set
+`EXPERIMENT_PREFIX=cloud_financial`, or `BATCH_DIR=runs/batch_...` only for legacy
+evaluation. Parallel targets check every worker exit code.
+
 ## Validation ranking and retention
 
 Use `experiment.py rank NAME --model MODEL` to inspect validation loss groups,
@@ -152,8 +189,9 @@ uv run python scripts/finetune_lora.py --config configs/experiments/medium/pythi
 ```
 
 These direct commands do not register experiment attempts. The experiment wrapper
-exposes device, steps, microbatch, accumulation, and process count; other trainer
-flags remain available through direct scripts. Direct scratch supports `--amp`,
+exposes device, steps, batch/accumulation, process count, checkpoint resume,
+evaluation/checkpoint intervals, and scratch AMP flags; other options remain
+available through direct scripts. Direct scratch supports `--amp`,
 `--amp-dtype`, `--profile`, and checkpoint resume. Preserve unwrapped checkpoint
 formats and note that scratch resume restarts data order. Direct PEFT resume uses
 a full Trainer checkpoint, not the final adapter folder.

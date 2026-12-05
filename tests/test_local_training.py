@@ -30,7 +30,9 @@ class LocalTrainingTests(unittest.TestCase):
 
     def test_cuda_without_bf16_uses_fp32_unless_nf4(self):
         from unittest.mock import patch
+
         import torch
+
         from src.local_finetune import device_settings
 
         with patch("torch.cuda.is_available", return_value=True), \
@@ -108,6 +110,7 @@ class LocalTrainingTests(unittest.TestCase):
 
     def test_export_hdf5_batch_parallel_matches_single(self):
         import h5py
+
         from src.tokenizer import DEFAULT_TOKENIZER, tokenizer_from_spec
 
         tok = tokenizer_from_spec(DEFAULT_TOKENIZER)
@@ -189,6 +192,17 @@ class LocalTrainingTests(unittest.TestCase):
             self.assertEqual(metrics["training"]["supervised_targets"], 60)
             self.assertGreater(metrics["training"]["evaluation_input_tokens"], 0)
             self.assertTrue((path / "adapter" / "adapter_model.safetensors").exists())
+            import torch
+            from safetensors.torch import load_file
+
+            saved_adapter = load_file(path / "adapter/adapter_model.safetensors")
+            train(parse_args(flags + ["--resume", str(path / "checkpoints/checkpoint-2")]))
+            finalization = json.loads((path / "metrics.json").read_text())["training"]
+            self.assertTrue(finalization["resume_finalization_only"])
+            self.assertEqual(finalization["optimizer_steps"], 2)
+            self.assertEqual(finalization["training_input_tokens"], 64)
+            restored_adapter = load_file(path / "adapter/adapter_model.safetensors")
+            self.assertTrue(all(torch.equal(value, restored_adapter[key]) for key, value in saved_adapter.items()))
             resume = flags.copy()
             resume[resume.index("--max-steps") + 1] = "3"
             resume += ["--resume", str(path / "checkpoints" / "checkpoint-2")]

@@ -125,6 +125,53 @@ Do not run `torchrun` around `experiment.py` itself. Preparation is CPU work and
 evaluation scores models sequentially on one device. Advanced direct trainer
 flags, including scratch `--amp`, remain available outside orchestration.
 
+### Batch training into experiments
+
+`run_all_training.sh` now uses named experiments by default, including both
+Qwen sizes. It initializes `financial_small_v1`, `financial_medium_v1`, and
+`financial_large_v1`, freezes all suites before sampling, and registers every
+model attempt. Use a fresh prefix if those names already belong to other recipes:
+
+```bash
+mkdir -p logs
+nohup bash scripts/run_all_training.sh \
+  --experiment-prefix cloud_financial \
+  --device cuda --gpus 10 --batch-size 1 --grad-accum 1 \
+  --scratch-steps 1000 --scratch-batch-size 8 --scratch-grad-accum 1 \
+  --scratch-eval-every 100 --scratch-checkpoint-every 100 \
+  --scratch-final-eval-iters 20 --scratch-eval-iters 20 \
+  > logs/run_all_training.log 2>&1 &
+```
+
+Outputs are `experiments/cloud_financial_<size>_v1/`, with the usual registry,
+data, attempt configs, and `runs/<model>/attempt_*` folders. Models run sequentially
+and use all allocated GPUs for each job. Add `--download` if raw data is absent.
+Check the plan without launching jobs using `--dry-run`. For a very small test,
+use `--smoke --sizes small --experiment-prefix smoke_batch --device mps`;
+smoke mode uses 20 documents, two test questions, tiny scratch dimensions, and
+two optimizer updates. Pretrained models still load their actual base weights.
+
+To restart, repeat the **same command/options** with `--resume`. Completed models
+are validated and skipped; incomplete attempts resume their newest complete
+checkpoint under the same attempt ID. GPU count and resolved settings must match.
+If there is no usable checkpoint, the incomplete attempt is recorded as failed
+and a new attempt starts. Evaluated attempts cannot be resumed or overwritten.
+For a specific incomplete attempt, use `experiment.py train NAME --model MODEL
+--resume attempt_001` with its original options. Checkpoint resume is not a
+promise of bit-for-bit data-order continuation for scratch training.
+
+Training does not evaluate by default. Add `--evaluate`, or run:
+
+```bash
+make eval-seq EXPERIMENT_PREFIX=cloud_financial DEVICE=cuda
+```
+
+`make eval-parallel` scores the three experiments on visible GPUs 0/1/2 and
+fails if any worker fails. Legacy `--resume-batch runs/batch_...` explicitly
+delegates to `run_legacy_training.sh`, keeping the original `runs/` layout;
+it does not migrate old artifacts. For legacy evaluation only, set
+`make eval-seq BATCH_DIR=runs/batch_...`. Already-running jobs are not redirected.
+
 ## 4. Inspect and select attempts
 
 ```bash

@@ -6,6 +6,27 @@ from pathlib import Path
 
 
 class ParallelEvalTests(unittest.TestCase):
+    def test_named_experiment_snapshot_lock_serializes_parallel_workers(self):
+        code = '''
+import sys, time
+from pathlib import Path
+import src.experiments as experiments
+experiments.ROOT = Path(sys.argv[1])
+with experiments.preservation_lock():
+    with (experiments.ROOT / "events").open("a") as stream:
+        stream.write("start\\n")
+    time.sleep(0.1)
+    with (experiments.ROOT / "events").open("a") as stream:
+        stream.write("end\\n")
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            workers = [subprocess.Popen([sys.executable, '-c', code, tmp], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                       for _ in range(3)]
+            for worker in workers:
+                _, error = worker.communicate(timeout=15)
+                self.assertEqual(worker.returncode, 0, error.decode())
+            self.assertEqual((Path(tmp) / 'events').read_text().splitlines(), ['start', 'end'] * 3)
+
     def test_propagates_failure_from_each_worker_and_waits_for_all(self):
         for failure in ('0', '1', '2', 'none'):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as tmp:

@@ -173,6 +173,7 @@ def train(args):
         AutoTokenizer,
         Trainer,
         TrainerCallback,
+        TrainerState,
         TrainingArguments,
         set_seed,
     )
@@ -354,7 +355,21 @@ def train(args):
             run.write("baseline_metrics.json", baseline)
             run.status("training")
         start = time.perf_counter()
-        result = trainer.train(resume_from_checkpoint=args.resume)
+        resumed_state = TrainerState.load_from_json(str(Path(args.resume) / "trainer_state.json")) if args.resume else None
+        budget_done = resumed_state is not None and (
+            (args.max_steps is not None and resumed_state.global_step >= args.max_steps)
+            or (args.max_steps is None and (resumed_state.epoch or 0) >= (args.epochs or 1))
+        )
+        if budget_done:
+            model.load_adapter(str(args.resume), adapter_name="default", is_trainable=True, torch_device=str(trainer.args.device))
+            trainer.state = resumed_state
+            trainer.state.is_world_process_zero = rank == 0
+            trainer.state.is_local_process_zero = int(os.environ.get("LOCAL_RANK", "0")) == 0
+            training_metrics = {"resume_finalization_only": True, "train_runtime": 0.0}
+            if rank == 0:
+                print("[resume] Training budget already reached; finalizing saved weights and evaluation without another update.")
+        else:
+            training_metrics = trainer.train(resume_from_checkpoint=args.resume).metrics
         seconds = time.perf_counter() - start
         trainer.save_model(str(run.path / "adapter"))
         if rank == 0:
@@ -367,7 +382,7 @@ def train(args):
         if rank == 0:
             run.write("metrics.json", {"baseline": baseline, "adapted": adapted,
                                         "loss_change": None if args.skip_eval else adapted["eval_loss"] - baseline["baseline_loss"],
-                                        "training": {**result.metrics, **totals(), "optimizer_steps": trainer.state.global_step,
+                                        "training": {**training_metrics, **totals(), "optimizer_steps": trainer.state.global_step,
                                                      "epoch": trainer.state.epoch, "wall_seconds": seconds}})
             run.write("token_counts.json", {**totals(), "optimizer_steps": trainer.state.global_step})
             trainer.save_state()

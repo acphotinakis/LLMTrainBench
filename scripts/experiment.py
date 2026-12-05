@@ -12,12 +12,17 @@ from src.experiments import MODELS, Experiment
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for command in ("init", "prepare", "train", "select", "select-best", "rank", "prune", "register", "status", "evaluate"):
+    for command in ("init", "freeze", "prepare", "train", "select", "select-best", "rank", "prune", "register", "status", "evaluate"):
         sub = commands.add_parser(command)
         sub.add_argument("name", help="Experiment name under experiments/.")
         if command == "init":
             sub.add_argument("--size", choices=["small", "medium", "large"], default="medium")
             sub.add_argument("--models", nargs="+", choices=list(MODELS))
+            sub.add_argument("--smoke", action="store_true")
+            sub.add_argument("--parquet-dir")
+            sub.add_argument("--reuse", action="store_true", help="Validate and reuse an existing matching definition.")
+        elif command == "prepare":
+            sub.add_argument("--reuse", action="store_true", help="Verify already prepared data without rewriting it.")
         elif command == "train":
             sub.add_argument("--model", required=True, choices=list(MODELS))
             sub.add_argument("--device", choices=["auto", "mps", "cuda", "cpu"])
@@ -25,6 +30,13 @@ def main(argv=None):
             sub.add_argument("--batch-size", type=int)
             sub.add_argument("--grad-accum", type=int)
             sub.add_argument("--nproc", type=int, default=1)
+            resuming = sub.add_mutually_exclusive_group()
+            resuming.add_argument("--resume", help="Resume a registered incomplete attempt ID.")
+            resuming.add_argument("--resume-pending", action="store_true", help="Skip completed work or resume the newest incomplete attempt.")
+            for flag in ("eval-every", "checkpoint-every", "final-eval-iters", "eval-iters", "eval-blocks", "save-every"):
+                sub.add_argument(f"--{flag}", type=int)
+            sub.add_argument("--amp", action="store_true", default=None)
+            sub.add_argument("--amp-dtype", choices=["bf16", "fp16"])
         elif command in {"select", "register"}:
             sub.add_argument("--model", required=True, choices=list(MODELS))
             sub.add_argument("--run", required=True, help="Attempt ID for select; completed run path for register.")
@@ -44,12 +56,28 @@ def main(argv=None):
     try:
         experiment = Experiment(args.name)
         if args.command == "init":
-            print("Created experiment:", experiment.create(args.size, args.models))
+            if args.reuse and (experiment.path / "experiment.json").exists():
+                definition = experiment.definition()
+                if (definition["size"] != args.size or definition.get("smoke", False) != args.smoke
+                        or set(definition["models"]) != set(args.models or ["scratch", "qwen", "pythia", "smollm2"])):
+                    raise ValueError("Existing experiment recipe/models differ. Choose a new experiment name.")
+                if args.parquet_dir and Path(args.parquet_dir).resolve() != Path(definition["data"]["parquet_dir"]):
+                    raise ValueError("Existing raw data source differs.")
+                print("Reusing experiment:", experiment.path)
+            else:
+                print("Created experiment:", experiment.create(args.size, args.models, args.smoke, args.parquet_dir))
+        elif args.command == "freeze":
+            experiment.freeze()
+            print("Frozen suite:", experiment.path / "suite")
         elif args.command == "prepare":
-            experiment.prepare()
+            experiment.ensure_prepared() if args.reuse else experiment.prepare()
             print("Prepared experiment:", experiment.path)
         elif args.command == "train":
-            attempt = experiment.train(args.model, args.device, args.steps, args.batch_size, args.grad_accum, args.nproc)
+            attempt = experiment.train(args.model, args.device, args.steps, args.batch_size, args.grad_accum, args.nproc,
+                                       resume=args.resume, resume_pending=args.resume_pending, eval_every=args.eval_every,
+                                       checkpoint_every=args.checkpoint_every, final_eval_iters=args.final_eval_iters,
+                                       eval_iters=args.eval_iters, eval_blocks=args.eval_blocks, save_every=args.save_every,
+                                       amp=args.amp, amp_dtype=args.amp_dtype)
             print("Completed attempt:", args.model, attempt)
         elif args.command == "select":
             experiment.select(args.model, args.run)

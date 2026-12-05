@@ -73,9 +73,20 @@ def main() -> None:
     tests = {str(p.relative_to(RESULTS_ROOT)) if p.is_relative_to(RESULTS_ROOT) else str(p): p for p in run_paths}
     default = str(DEFAULT_RUN.relative_to(RESULTS_ROOT)) if DEFAULT_RUN.is_relative_to(RESULTS_ROOT) else str(DEFAULT_RUN)
     options = list(tests) + ['All tests']
-    choice = st.sidebar.selectbox('Evaluation test', options,
-                                  index=options.index(default) if default in options else 0,
-                                  key='evaluation_test')
+    repo_root = Path(__file__).resolve().parents[1]
+
+    choice = st.sidebar.selectbox(
+        "Evaluation test",
+        options,
+        index=options.index(default) if default in options else 0,
+        key="evaluation_test",
+        format_func=lambda value: (
+            str(Path(value).relative_to(repo_root))
+            if Path(value).is_absolute()
+            and Path(value).is_relative_to(repo_root)
+            else value
+        ),
+    )
     aggregate = choice == 'All tests'
     paths = run_paths if aggregate else [tests[choice]]
     st.sidebar.caption(f'{len(paths)} test folder(s) selected')

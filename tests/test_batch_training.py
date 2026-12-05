@@ -4,15 +4,25 @@ from pathlib import Path
 
 
 class BatchTrainingTests(unittest.TestCase):
+    def test_makefile_supports_named_and_legacy_evaluation(self):
+        result = subprocess.run(['make', '-n', 'eval-small', 'EXPERIMENT_PREFIX=cloud'],
+                                capture_output=True, text=True, check=True)
+        self.assertIn('scripts/experiment.py', result.stdout)
+        self.assertIn('evaluate "cloud_small_v1"', result.stdout)
+        result = subprocess.run(['make', '-n', 'eval-small', 'BATCH_DIR=runs/legacy'],
+                                capture_output=True, text=True, check=True)
+        self.assertIn('scripts/evaluate_models.py', result.stdout)
+        self.assertIn('runs/legacy/small/evaluation_runs.json', result.stdout)
+
     def test_dry_run_orders_all_suites_before_data_and_training(self):
         script = Path("scripts/run_all_training.sh").resolve()
         result = subprocess.run(["bash", str(script), "--dry-run"], cwd="/tmp",
                                 capture_output=True, text=True, check=True)
         lines = result.stdout.splitlines()
-        suites = [i for i, line in enumerate(lines) if "scripts/build_suite.py" in line]
-        data = [i for i, line in enumerate(lines) if "scripts/prepare_data.py" in line]
-        training = [i for i, line in enumerate(lines) if "scripts/finetune_lora.py" in line]
-        scratch = [i for i, line in enumerate(lines) if "scripts/train_scratch.py" in line]
+        suites = [i for i, line in enumerate(lines) if "scripts/experiment.py freeze " in line]
+        data = [i for i, line in enumerate(lines) if "scripts/experiment.py prepare " in line]
+        training = [i for i, line in enumerate(lines) if "scripts/experiment.py train " in line and "--model scratch" not in line]
+        scratch = [i for i, line in enumerate(lines) if "scripts/experiment.py train " in line and "--model scratch" in line]
         self.assertEqual((len(suites), len(data), len(training), len(scratch)), (3, 3, 12, 3))
         self.assertLess(max(suites), min(data))
         self.assertLess(max(data), min(training + scratch))
@@ -21,8 +31,8 @@ class BatchTrainingTests(unittest.TestCase):
         result = subprocess.run(["bash", "scripts/run_all_training.sh", "--dry-run", "--smoke",
                                  "--device", "cuda", "--gpus", "2"],
                                 capture_output=True, text=True, check=True)
-        self.assertIn("--nproc-per-node=2", result.stdout)
-        self.assertIn("--max-steps 2", result.stdout)
+        self.assertIn("--nproc 2", result.stdout)
+        self.assertIn("--steps 2", result.stdout)
         self.assertIn("--steps 2", result.stdout)
 
     def test_reject_mps_distributed(self):
@@ -43,8 +53,8 @@ class BatchTrainingTests(unittest.TestCase):
             ],
             capture_output=True, text=True, check=True,
         )
-        lora_lines = [l for l in result.stdout.splitlines() if "scripts/finetune_lora.py" in l]
-        scratch_lines = [l for l in result.stdout.splitlines() if "scripts/train_scratch.py" in l]
+        lora_lines = [l for l in result.stdout.splitlines() if "scripts/experiment.py train " in l and "--model scratch" not in l]
+        scratch_lines = [l for l in result.stdout.splitlines() if "scripts/experiment.py train " in l and "--model scratch" in l]
         self.assertEqual(len(lora_lines), 12)
         self.assertEqual(len(scratch_lines), 3)
         for line in lora_lines:
@@ -55,7 +65,7 @@ class BatchTrainingTests(unittest.TestCase):
             self.assertIn("--eval-every 100", line)
             self.assertIn("--checkpoint-every 100", line)
             self.assertIn("--final-eval-iters 20", line)
-            self.assertIn("t_eval_iters=20", line)
+            self.assertIn("--eval-iters 20", line)
 
     def test_resume_batch_skips_complete_and_resumes_checkpoint(self):
         import json
