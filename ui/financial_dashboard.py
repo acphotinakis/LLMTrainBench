@@ -30,6 +30,8 @@ from ui.financial_results import (
 
 METRICS = {
     'qa_accuracy': 'QA accuracy · higher is better',
+    'normalized_amount_accuracy': 'Normalized amount accuracy · higher is better',
+    'format_compliance': 'Format compliance · higher is better',
     'bits_per_byte': 'Bits per byte · lower is better',
     'seconds': 'Evaluation seconds · lower is better',
     'peak_allocated_gib': 'Peak allocated GiB · lower is better',
@@ -43,13 +45,19 @@ def comparison_chart(frame: pd.DataFrame, metric: str) -> alt.Chart:
     if frame.duplicated(['model', 'mode']).any() and 'model_id' in frame:
         frame['configuration'] = (frame['model'].astype(str) + ' · ' + frame['model_id'].astype(str)
                                   + ' · ' + frame['dtype'].astype(str))
-    return alt.Chart(frame).mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4).encode(
+        if 'protocol_id' in frame:
+            frame['configuration'] += ' · ' + frame['protocol_id'].fillna('legacy').astype(str)
+    base = alt.Chart(frame).encode(
         x=alt.X('configuration:N', title=None), xOffset='mode:N',
         y=alt.Y(f'{metric}:Q', title=METRICS[metric], scale=alt.Scale(zero=True),
-                axis=alt.Axis(format='.0%') if metric == 'qa_accuracy' else alt.Axis()),
+                axis=alt.Axis(format='.0%') if metric in ('qa_accuracy', 'normalized_amount_accuracy', 'format_compliance') else alt.Axis()),
         color=alt.Color('mode:N', scale=MODE_COLOR, title='Configuration'),
         tooltip=['model:N', 'mode:N', alt.Tooltip(f'{metric}:Q', format='.3f')],
-    ).properties(height=290)
+    )
+    bars = base.mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
+    if metric in ('qa_accuracy', 'normalized_amount_accuracy', 'format_compliance'):
+        return (bars + base.mark_text(dy=-8).encode(text=alt.Text(f'{metric}:Q', format='.0%'))).properties(height=290)
+    return bars.properties(height=290)
 
 
 def main() -> None:
@@ -135,11 +143,13 @@ def main() -> None:
     with overview:
         left, right = st.columns(2)
         with left:
-            st.altair_chart(comparison_chart(frame, 'qa_accuracy'), width='stretch')
+            qa_metric = st.selectbox('QA metric', [m for m in ('qa_accuracy', 'normalized_amount_accuracy', 'format_compliance') if m in frame], format_func=lambda m: METRICS[m])
+            st.altair_chart(comparison_chart(frame, qa_metric), width='stretch')
+            st.caption('Strict accuracy includes output formatting. Normalized accuracy tolerates missing USD markers and a final period, but rejects explanations, other currencies, and multiple amounts. Older reports have strict scores only.')
         with right:
             st.altair_chart(comparison_chart(frame, 'bits_per_byte'), width='stretch')
         st.subheader('Quality and resource comparison')
-        columns = ['test', 'test_count', 'suite_count', 'model', 'model_id', 'mode', 'qa_accuracy', 'bits_per_byte', 'seconds', 'peak_allocated_gib',
+        columns = ['test', 'test_count', 'suite_count', 'model', 'model_id', 'mode', 'protocol_id', 'qa_accuracy', 'qa_ci95_low', 'qa_ci95_high', 'normalized_amount_accuracy', 'normalized_ci95_low', 'normalized_ci95_high', 'format_compliance', 'bits_per_byte', 'seconds', 'peak_allocated_gib',
                    'model_parameters', 'document_count', 'question_count', 'dtype']
         st.dataframe(frame[[c for c in columns if c in frame]], hide_index=True, width='stretch',
                      column_config={'qa_accuracy': st.column_config.NumberColumn('QA accuracy', format='%.2f'),
@@ -203,6 +213,11 @@ def main() -> None:
             st.caption('BPB reduction (%) = 100 × (baseline − adapted) / baseline. No aggregate winner is computed across these different metrics.')
 
         qa_filtered = [r for r in data.qa if r['model'] in selected and r['mode'] in modes]
+        error_rows = [r for r in qa_filtered if 'error_category' in r]
+        if error_rows:
+            st.subheader('QA error categories')
+            st.dataframe(pd.DataFrame(error_rows).groupby(['test', 'model', 'mode', 'error_category'], dropna=False).size().reset_index(name='questions'), hide_index=True)
+        st.caption('New protocols include 95% Wilson accuracy intervals and paired question-bootstrap change intervals in the comparison tables. These describe this extraction suite, not broad financial reasoning; correlated passages can make question-level intervals optimistic.')
         transitions = pd.DataFrame(qa_transition_summary(qa_filtered))
         if not transitions.empty:
             st.subheader('QA outcome transitions (baseline → adapted)')

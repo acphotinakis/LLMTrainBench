@@ -5,6 +5,7 @@ from lm_eval.api.model import LM
 
 from src.checkpoint import load_checkpoint, model_state_from_checkpoint
 from src.models.factory import build_model
+from src.qa_protocol import MAX_NEW_TOKENS
 from src.tokenizer import safe_decode, tokenizer_from_spec
 
 
@@ -77,15 +78,18 @@ class ScratchHarness(LM):
         for request in requests:
             prompt, settings = request.args
             tokens = self.tok_encode(prompt)
-            budget = settings.get("max_gen_toks", 48)
+            budget = MAX_NEW_TOKENS
+            if settings.get('max_gen_toks', budget) != budget:
+                raise ValueError('Financial QA requires a 48-token answer budget.')
             if len(tokens) + budget > self.max_length:
                 raise ValueError("Scratch prompt exceeds context budget; use shorter shared test passages.")
             if settings.get("do_sample", False):
                 raise ValueError("Scratch evaluation supports greedy decoding only.")
             generated = []
-            stop = settings.get("until", [])
+            stop = settings.get("until", ['\n'])
             if isinstance(stop, str):
                 stop = [stop]
+            stop = ['\n', *stop]
             text = ""
             for _ in range(budget):
                 inputs = torch.tensor([tokens + generated], dtype=torch.long, device=self.device)

@@ -220,6 +220,10 @@ class LocalTrainingTests(unittest.TestCase):
                 summary = evaluate_runs(runs, suite_path, root / "evaluation", excluded,
                                         max_length=256, device="cpu")
                 self.assertEqual(len(summary), 2)
+                self.assertEqual(summary[0]['protocol_id'], 'financial_amount_v2')
+                self.assertIn('normalized_amount_accuracy', summary[0])
+                paired = json.loads((root / 'evaluation/improvement.json').read_text())
+                self.assertIn('ci95', paired[0]['qa_paired']['acc'])
                 self.assertTrue((root / "evaluation" / "comparison.csv").exists())
 
     def test_scratch_artifacts_resume_and_harness(self):

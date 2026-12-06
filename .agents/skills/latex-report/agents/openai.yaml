@@ -1,0 +1,4 @@
+interface:
+  display_name: "SQBM LaTeX Report"
+  short_description: "Revise and verify the existing SQBM IEEE report"
+  default_prompt: "Use $sqbm-latex-report to revise the requested section using the mapped bibliography and verify the report build."

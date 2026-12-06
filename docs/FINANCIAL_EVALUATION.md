@@ -75,6 +75,7 @@ experiments/<name>/
       <model>_<baseline-or-adapted>/
         harness_results.json
         samples.jsonl
+        qa_analysis.json
 ```
 
 Success prints **Saved evaluation:** and writes `status: complete`. Exceptions
@@ -123,6 +124,54 @@ fail whole-response matching. This is literal extraction and text modeling, not
 broad financial reasoning. More questions expand coverage, not task variety.
 Generation is greedy without chat templates.
 
+### QA protocol v2
+
+New evaluations use `financial_amount_v2`; existing suites and saved results are
+never rewritten. Rerun the usual evaluation command to create a new timestamped
+report. No retraining is needed. Legacy notebook exports retain their old protocol.
+
+The Hugging Face adapter passes `max_new_tokens=48` directly to generation,
+overriding inherited model defaults such as 2048, with greedy decoding and one
+beam/response. Scratch uses the same 48-token limit. Generation stops on a newline
+or the model's EOS; overlong prompts fail. The 48-token limit is a maximum, not
+a requirement to generate 48 tokens. Context remains a separate setting.
+
+Reports retain `qa_accuracy` unchanged and add:
+
+| Field | Meaning |
+|---|---|
+| `normalized_amount_accuracy` | Whole-response numerical USD amount match; permits a missing `$`, `USD`, one final period, valid comma grouping, and equivalent scale words |
+| `format_compliance` | Response is only a `$`-prefixed amount without sentence punctuation; independent of whether its value is correct |
+| `qa_ci95_low/high` | 95% Wilson interval for strict accuracy |
+| `normalized_ci95_low/high` | 95% Wilson interval for numerical accuracy |
+
+Numerical matching rejects other currencies, percentages, explanations, malformed
+comma grouping, and multiple candidate amounts. It does not search a verbose
+response for a convenient correct answer. This metric is for dollar-amount
+extraction, not arbitrary reviewed reasoning answers. Strict scoring keeps its
+historical normalization rules, including its limitations.
+
+Each configuration's `qa_analysis.json` contains intervals for all three scores
+and mutually exclusive outcomes: correct, formatting-only mismatch, empty answer,
+ambiguous response (multiple dollar amounts), wrong amount, or malformed response.
+Samples retain these fields for inspection in the dashboard.
+
+`improvement.json` adds `qa_paired`: adapted-minus-baseline changes for all three
+scores, improved/regressed/unchanged-correct/unchanged-wrong counts, and 95% paired
+question-bootstrap intervals (10,000 resamples, seed 42). Question IDs, documents,
+and references must match exactly. Intervals describe uncertainty within this
+suite; correlated passages can make them optimistic. They do not establish broad
+financial competence or account for training-seed variability. Zero observed
+flips can produce a zero-width bootstrap interval even with limited evidence.
+
+`evaluation_config.json` records protocol, effective decoding policy, uncertainty
+method, and source hashes. Supporting evaluator modules are copied alongside the
+existing evaluator snapshot. Dashboard Overview lets you select strict accuracy,
+normalized accuracy, or format compliance, labels zero scores, and shows accuracy
+intervals. Adaptation impact shows paired intervals/counts and error categories.
+Legacy exports remain readable without invented v2 scores. Pooled views keep
+protocols separate and do not invent pooled confidence intervals.
+
 Scratch baseline = random initialization; adapted = scratch-trained weights.
 PEFT baseline = pretrained base; adapted = base plus adapter. These changes have
 different meanings. Compare final scores across systems separately from
@@ -132,7 +181,8 @@ directly comparable. BPB normalizes by bytes but tokenizers still affect context
 windows. Evaluation time/memory are not controlled inference throughput or
 training-cost benchmarks.
 
-Local evaluation uses unquantized bases: native BF16 or FP16 on CUDA, FP32 on
+Local evaluation uses unquantized bases: native BF16 where supported on CUDA,
+otherwise FP32; FP32 on
 MPS/CPU. Qwen's NF4 training baseline is therefore a different measurement.
 
 Custom reviewed passage-grounded questions use `id`, `document_id`, `context`,

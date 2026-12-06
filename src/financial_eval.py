@@ -193,7 +193,11 @@ def qa_prompt(doc):
 
 
 def qa_results(doc, results):
-    return {"acc": score_answer(results[0], doc["answers"])}
+    from src.qa_protocol import answer_metrics
+
+    strict = score_answer(results[0], doc["answers"])
+    extra = answer_metrics(results[0], doc["answers"], strict)
+    return {"acc": strict, **{k: v for k, v in extra.items() if k != "error_category"}}
 
 
 def rolling_results(doc, results):
@@ -224,7 +228,8 @@ def make_tasks(suite_path):
         output_type="generate_until", doc_to_text=qa_prompt, doc_to_target=lambda d: d["answers"][0],
         process_results=qa_results,
         generation_kwargs={"do_sample": False, "max_gen_toks": 48, "until": ["\n"]},
-        metric_list=[{"metric": "acc", "aggregation": "mean", "higher_is_better": True}],
+        metric_list=[{"metric": key, "aggregation": "mean", "higher_is_better": True}
+                     for key in ("acc", "normalized_amount_accuracy", "format_compliance")],
     ))
     return [text, qa]
 
@@ -234,11 +239,18 @@ def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, devic
 
     import torch
     from lm_eval import simple_evaluate
-    from lm_eval.models.huggingface import HFLM
     from peft import PeftModel
     from transformers import AutoTokenizer
 
+    from src.financial_harness import FinancialHFLM
     from src.local_finetune import clear_device, device_settings, load_base
+    from src.qa_protocol import (
+        GENERATION,
+        PROTOCOL_ID,
+        answer_metrics,
+        paired_summary,
+        qa_summary,
+    )
 
     device, _, dtype = device_settings(device, "none")
     suite = json.loads(Path(suite_path).read_text())
@@ -246,7 +258,12 @@ def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, devic
     digest = suite_digest(suite)
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=False)
+    sources = [Path(__file__), Path(__file__).with_name('qa_protocol.py'),
+               Path(__file__).with_name('financial_harness.py'), Path(__file__).with_name('scratch_harness.py')]
     freeze = {"suite_sha256": digest, "dataset_sha": suite["dataset_sha"],
+                  "protocol_id": PROTOCOL_ID, "generation": GENERATION,
+                  "evaluator_sources_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sources},
+                  "uncertainty": {"accuracy": "Wilson 95%", "paired_change": "paired question bootstrap 95%", "seed": 42, "resamples": 10000},
                   "purpose": suite["purpose"], "runs": runs, "max_length": max_length,
                   "dtype": str(dtype), "quantization": "none", "device": device,
                   "gpu": torch.cuda.get_device_name(0) if device == "cuda" else device,
@@ -255,6 +272,8 @@ def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, devic
     (output / "requirements_freeze.txt").write_text("\n".join(sorted(
         f"{d.metadata['Name']}=={d.version}" for d in distributions() if d.metadata["Name"])) + "\n")
     (output / "evaluation_utils.py").write_text(Path(__file__).read_text())
+    for source in sources[1:]:
+        (output / source.name).write_bytes(source.read_bytes())
 
     def synchronize():
         if device == "cuda":
@@ -263,6 +282,7 @@ def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, devic
             torch.mps.synchronize()
 
     summaries = []
+    qa_samples = {}
     for run in runs:
         scratch = run.get("kind") == "scratch"
         if scratch:
@@ -297,7 +317,7 @@ def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, devic
                         model = PeftModel.from_pretrained(model, run["adapter"], is_trainable=False)
                     model.eval()
                     model.config.use_cache = True
-                    wrapper = HFLM(pretrained=model, tokenizer=tokenizer, batch_size=1,
+                    wrapper = FinancialHFLM(pretrained=model, tokenizer=tokenizer, batch_size=1,
                                    max_length=max_length, add_bos_token=False)
                 synchronize()
                 if device == "cuda":
@@ -312,7 +332,20 @@ def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, devic
                 synchronize()
                 seconds = time.perf_counter() - start
                 metrics = result["results"]
+                questions = result.get("samples", {}).get("financial_qa", [])
+                if len(questions) != len(suite["questions"]):
+                    raise ValueError("Incomplete QA samples; cannot compute paired evaluation.")
+                for question in questions:
+                    question.update(answer_metrics(question['filtered_resps'][0], question['doc']['answers'], question['acc']))
+                qa_samples[(run['label'], mode)] = questions
+                qa_stats = qa_summary(questions)
                 row = {"model": run["label"], "model_id": run["model_id"], "mode": mode,
+                           "protocol_id": PROTOCOL_ID,
+                           "normalized_amount_accuracy": qa_stats['normalized_amount_accuracy']['accuracy'],
+                           "format_compliance": qa_stats['format_compliance']['accuracy'],
+                           "qa_ci95_low": qa_stats['acc']['ci95'][0], "qa_ci95_high": qa_stats['acc']['ci95'][1],
+                           "normalized_ci95_low": qa_stats['normalized_amount_accuracy']['ci95'][0],
+                           "normalized_ci95_high": qa_stats['normalized_amount_accuracy']['ci95'][1],
                            "suite_sha256": digest,
                            "bits_per_byte": metrics["financial_prose"]["bits_per_byte,none"],
                            "qa_accuracy": metrics["financial_qa"]["acc,none"],
@@ -326,6 +359,7 @@ def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, devic
                 summaries.append(row)
                 run_output = output / f"{run['label']}_{mode}"
                 run_output.mkdir()
+                (run_output / "qa_analysis.json").write_text(json.dumps(qa_stats, indent=2, allow_nan=False))
                 (run_output / "harness_results.json").write_text(json.dumps(
                     result, indent=2, ensure_ascii=False, default=str))
                 with (run_output / "samples.jsonl").open("w") as handle:
@@ -345,6 +379,8 @@ def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, devic
     for run in runs:
         baseline, adapted = [r for r in summaries if r["model"] == run["label"]]
         paired.append({"model": run["label"],
+                           "protocol_id": PROTOCOL_ID,
+                           "qa_paired": paired_summary(qa_samples[(run['label'], 'baseline')], qa_samples[(run['label'], 'adapted')]),
                            "qa_accuracy_change": adapted["qa_accuracy"] - baseline["qa_accuracy"],
                            "bits_per_byte_change": adapted["bits_per_byte"] - baseline["bits_per_byte"]})
     (output / "improvement.json").write_text(json.dumps(paired, indent=2, allow_nan=False))

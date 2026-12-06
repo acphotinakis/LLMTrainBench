@@ -17,6 +17,53 @@ from ui.financial_results import (
 class SavedResultsFixture(unittest.TestCase):
     """Synthetic exports keep viewer tests independent of downloaded experiments."""
 
+    def test_v2_zero_labels_and_protocol_separation(self):
+        import pandas as pd
+
+        from ui.financial_dashboard import comparison_chart
+        from ui.financial_results import EvaluationResults, aggregate_results
+
+        rows = [{'test': str(i), 'model': 'scratch', 'mode': 'adapted',
+                 'model_id': 'scratch', 'dtype': 'float32', 'suite_sha256': 'suite',
+                 'protocol_id': protocol, 'qa_accuracy': 0, 'question_count': 1,
+                 'document_count': 0, 'seconds': 1, 'peak_allocated_gib': None,
+                 **({'normalized_amount_accuracy': 1, 'format_compliance': 0} if i else {})}
+                for i, protocol in enumerate(['legacy', 'financial_amount_v2'])]
+        pooled = aggregate_results(EvaluationResults(rows, [], [], {}, []))
+        self.assertEqual(len(pooled), 2)
+        self.assertNotIn('normalized_amount_accuracy', pooled[0])
+        self.assertEqual(pooled[1]['normalized_amount_accuracy'], 1)
+        spec = comparison_chart(pd.DataFrame(rows), 'qa_accuracy').to_dict()
+        self.assertEqual(spec['layer'][1]['mark']['type'], 'text')
+        self.assertEqual(spec['layer'][1]['encoding']['text']['format'], '.0%')
+
+    def test_v2_loader_and_paired_table(self):
+        from src.qa_protocol import paired_summary
+        rows = json.loads((DEFAULT_RUN / 'comparison.json').read_text())
+        questions = {}
+        for row in rows:
+            row['protocol_id'] = 'financial_amount_v2'
+            row['normalized_amount_accuracy'] = row['qa_accuracy']
+            folder = DEFAULT_RUN / f"{row['model']}_{row['mode']}"
+            samples = [json.loads(line) for line in (folder / 'samples.jsonl').read_text().splitlines()]
+            qa = []
+            for sample in samples:
+                if sample['task'] == 'financial_qa':
+                    sample.update(normalized_amount_accuracy=sample['acc'], format_compliance=1,
+                                  error_category='correct' if sample['acc'] else 'wrong_amount')
+                    qa.append(sample)
+            questions[(row['model'], row['mode'])] = qa
+            (folder / 'samples.jsonl').write_text(''.join(json.dumps(s) + '\n' for s in samples))
+        (DEFAULT_RUN / 'comparison.json').write_text(json.dumps(rows))
+        (DEFAULT_RUN / 'improvement.json').write_text(json.dumps([
+            {'model': model, 'qa_paired': paired_summary(questions[(model, 'baseline')], questions[(model, 'adapted')])}
+            for model in ['qwen', 'pythia', 'smollm2']]))
+        loaded = load_results(DEFAULT_RUN)
+        self.assertIn('error_category', loaded.qa[0])
+        changes = paired_changes(loaded.rows)
+        self.assertIn('acc_ci95_low_pp', changes[0])
+        self.assertIn('normalized_amount_accuracy_improved', changes[0])
+
     def setUp(self):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

@@ -131,3 +131,6 @@ pyproject.toml
 /experiments/*/evaluations/eval_*/results/*
 !/experiments/*/evaluations/eval_*/results/comparison.json
 !/experiments/*/evaluations/eval_*/results/comparison.csv
+
+
+Fine-Tuning-Report/

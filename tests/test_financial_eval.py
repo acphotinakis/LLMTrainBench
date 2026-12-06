@@ -4,15 +4,15 @@ import unittest
 from pathlib import Path
 
 from src.financial_eval import (
-    audit_suite,
     aggregate_bpb,
+    audit_suite,
     build_suite,
     canonical_answer,
     load_runs,
+    make_tasks,
     normalized_hash,
     score_answer,
     suite_digest,
-    make_tasks,
 )
 
 
@@ -48,8 +48,10 @@ class FinancialEvaluationTests(unittest.TestCase):
             self.assertEqual(qa["output_type"], "generate_until")
             question = suite["questions"][0]
             self.assertIn(question["context"], qa["doc_to_text"](question))
-            self.assertEqual(qa["process_results"](question, ["$10,000,000"]), {"acc": 1.0})
-            self.assertEqual(qa["process_results"](question, ["$10"]), {"acc": 0.0})
+            self.assertEqual(qa["process_results"](question, ["$10,000,000"]),
+                             {"acc": 1.0, "normalized_amount_accuracy": 1, "format_compliance": 1})
+            self.assertEqual(qa["process_results"](question, ["$10"]),
+                             {"acc": 0.0, "normalized_amount_accuracy": 0, "format_compliance": 1})
             self.assertEqual(len((Path(tmp) / "financial_text.jsonl").read_text().splitlines()), 1)
 
     def test_numeric_answers_require_units_and_entire_response(self):

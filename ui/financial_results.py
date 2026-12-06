@@ -37,6 +37,12 @@ def load_results(path: Path) -> EvaluationResults:
         raise ValueError('Duplicate model/mode rows in comparison.json.')
     config_path = path / 'evaluation_config.json'
     config = json.loads(config_path.read_text()) if config_path.exists() else {}
+    improvement_path = path / 'improvement.json'
+    improvements = json.loads(improvement_path.read_text()) if improvement_path.exists() else []
+    paired = {r['model']: r.get('qa_paired') for r in improvements}
+    for row in rows:
+        if row['mode'] == 'adapted' and paired.get(row['model']):
+            row['qa_paired'] = paired[row['model']]
     qa, prose, issues = [], [], []
     hashes = {r['suite_sha256'] for r in rows}
     if len(hashes) != 1 or (config.get('suite_sha256') and config['suite_sha256'] not in hashes):
@@ -60,7 +66,8 @@ def load_results(path: Path) -> EvaluationResults:
                 task = sample['task']
                 if task == 'financial_qa':
                     responses = sample.get('filtered_resps', [])
-                    qa.append({**common, 'context': doc['context'], 'question': doc['question'],
+                    qa.append({**{k: sample[k] for k in ('normalized_amount_accuracy', 'format_compliance', 'error_category') if k in sample},
+                               **common, 'context': doc['context'], 'question': doc['question'],
                                'answers': doc['answers'], 'response': responses[0] if responses else '',
                                'correct': sample['acc'], 'category': doc.get('category', 'Unknown')})
                 elif task == 'financial_prose':
@@ -89,6 +96,8 @@ def paired_changes(rows: list[Record]) -> list[Record]:
             continue
         if any(base[k] != adapted[k] for k in ('suite_sha256', 'question_count', 'document_count')):
             continue
+        if base.get('protocol_id', 'legacy') != adapted.get('protocol_id', 'legacy'):
+            continue
         changes.append({'model': model, 'qa_change_pp': 100 * (adapted['qa_accuracy'] - base['qa_accuracy']),
                         'bpb_change': adapted['bits_per_byte'] - base['bits_per_byte'],
                         'bpb_reduction_pct': 100 * (1 - adapted['bits_per_byte'] / base['bits_per_byte'])
@@ -96,6 +105,12 @@ def paired_changes(rows: list[Record]) -> list[Record]:
                         'seconds_change': adapted['seconds'] - base['seconds'],
                         'memory_change_gib': adapted['peak_allocated_gib'] - base['peak_allocated_gib']
                         if adapted['peak_allocated_gib'] is not None and base['peak_allocated_gib'] is not None else None})
+        for metric, stats in adapted.get('qa_paired', {}).items():
+            changes[-1].update({f'{metric}_change_pp': 100 * stats['change'],
+                               f'{metric}_ci95_low_pp': 100 * stats['ci95'][0],
+                               f'{metric}_ci95_high_pp': 100 * stats['ci95'][1],
+                               **{f'{metric}_{key}': stats[key] for key in
+                                  ('improved', 'regressed', 'unchanged_correct', 'unchanged_wrong')}})
     return changes
 
 
@@ -163,7 +178,7 @@ def aggregate_results(data: EvaluationResults) -> list[Record]:
     """
     groups: dict[tuple, list[Record]] = {}
     for row in data.rows:
-        key = (row['model'], row['mode'], row.get('model_id'), row.get('dtype'))
+        key = (row['model'], row['mode'], row.get('model_id'), row.get('dtype'), row.get('protocol_id', 'legacy'))
         groups.setdefault(key, []).append(row)
     pooled = []
     for rows in groups.values():
@@ -178,6 +193,7 @@ def aggregate_results(data: EvaluationResults) -> list[Record]:
         pooled.append({
             'model': first['model'], 'mode': first['mode'], 'model_id': first.get('model_id'),
             'dtype': first.get('dtype'), 'test_count': len(rows),
+            'protocol_id': first.get('protocol_id', 'legacy'),
             'suite_count': len({r['suite_sha256'] for r in rows}),
             'qa_accuracy': sum(r['qa_accuracy'] * r['question_count'] for r in rows) / questions if questions else None,
             'bits_per_byte': bpb, 'question_count': questions, 'document_count': documents,
@@ -185,6 +201,9 @@ def aggregate_results(data: EvaluationResults) -> list[Record]:
             'peak_allocated_gib': max((r['peak_allocated_gib'] for r in rows
                                        if r['peak_allocated_gib'] is not None), default=None),
         })
+        for metric in ('normalized_amount_accuracy', 'format_compliance'):
+            if all(metric in r for r in rows):
+                pooled[-1][metric] = sum(r[metric] * r['question_count'] for r in rows) / questions if questions else None
     return pooled
 
 

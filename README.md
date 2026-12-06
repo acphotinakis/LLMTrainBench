@@ -268,6 +268,13 @@ Token perplexities across different tokenizers are not directly comparable.
 Exact document exclusions do not detect near duplicates or original pretraining
 contamination. Evaluation duration is not a controlled inference-speed benchmark.
 
+New local evaluations use `financial_amount_v2`: a verified 48-new-token greedy
+answer limit, separate strict/numerical accuracy and format compliance, 95%
+accuracy intervals, paired change intervals/counts, and per-answer error categories.
+The dashboard labels zero scores and offers a QA metric selector. Existing reports
+stay unchanged; rerun evaluation (no retraining) for the new protocol. See
+[scoring rules and uncertainty](docs/FINANCIAL_EVALUATION.md#qa-protocol-v2).
+
 ## 6. Open the UI
 
 ```bash

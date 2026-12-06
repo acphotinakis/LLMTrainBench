@@ -13,6 +13,8 @@ from src.run_artifacts import write_json
 
 
 def evaluation_exclusions(root):
+    # Scoring protocol versions do not change suite identity or exclusions.
+    # Both legacy and v2 evaluations must retain the same frozen document hashes.
     root = Path(root)
     if not root.exists():
         raise ValueError(f"Evaluation suite directory does not exist: {root}")
