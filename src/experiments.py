@@ -568,30 +568,49 @@ class Experiment:
                 write_json(self.path / "registry.json", registry)
             return plan
 
-    def evaluate(self, models=None, device="auto", context=None):
+    def evaluate(self, models=None, device="auto", context=None, checkpoint='final', suite=None, compare_experiments=None):
         if context is not None and context < 1:
             raise ValueError("Context must be positive.")
         with preservation_lock(), exclusive(self.path / ".registry.lock"):
             prepared = self.prepared()
             selected = self.selections(models)
             manifest = {model: entry["path"] for model, entry in selected.items()}
-            runs, excluded = load_runs(manifest)
-            suite_path = self.path / "suite/suite.json"
+            runs, excluded = load_runs(manifest, checkpoint=checkpoint) if checkpoint != 'final' else load_runs(manifest)
+            suite_path = Path(suite).resolve() if suite else self.path / "suite/suite.json"
+            shared_audit = None
+            if suite or compare_experiments:
+                from src.shared_suite import audit_shared_suite
+                peers = {self.name: self}
+                peers.update({name: Experiment(name) for name in (compare_experiments or [])})
+                shared_audit = audit_shared_suite(suite_path, list(peers.values()))
             audit_suite(read(suite_path), excluded)
             snapshot = {"experiment": self.name, "created": stamp(), "selected_runs": selected,
                         "selection_reasons": {model: self.registry().get("selection_reasons", {}).get(model) for model in selected},
                         **prepared, "device": device, "context": context or self.definition()["evaluation_context"],
+                        'checkpoint_choice': checkpoint, 'shared_suite_audit': shared_audit,
+                        'checkpoints': {r['label']: r.get('selected_checkpoint') for r in runs},
                         "experiment_sha256": fingerprint(self.path / "experiment.json"), "artifact_sha256": {}}
+            if shared_audit:
+                snapshot['training_suite_sha256'] = prepared['suite_sha256']
+                snapshot['suite_sha256'] = shared_audit['suite_sha256']
             for model, path in manifest.items():
                 root = Path(path)
                 artifacts = [root / "run_config.json", root / "split_manifest.json"]
                 artifacts += list((root / "model").glob("*")) if model == "scratch" else list((root / "adapter").glob("*"))
+                artifacts += [root / 'checkpoint_selection.json']
+                selected_run = next((r for r in runs if r['label'] == model), {})
+                selected_artifact = selected_run.get('checkpoint_file') or selected_run.get('adapter')
+                if selected_artifact:
+                    artifact = Path(selected_artifact)
+                    artifacts += [artifact] if artifact.is_file() else list(artifact.rglob('*'))
                 snapshot["artifact_sha256"][model] = {str(p.relative_to(root)): fingerprint(p) for p in sorted(artifacts) if p.is_file()}
             output = self.path / "evaluations" / f"eval_{stamp()}"
             output.mkdir(parents=True, exist_ok=False)
             write_json(output / "selection.json", snapshot)
             write_json(output / "runs.json", manifest)
             write_json(output / "status.json", {"status": "running"})
+            if shared_audit:
+                write_json(output / 'shared_suite_audit.json', shared_audit)
             shutil.copyfile(suite_path, output / "suite.json")
             shutil.copyfile(suite_path.parent / "freeze.json", output / "freeze.json")
             print("Evaluating selected attempts:", json.dumps(selected, indent=2), flush=True)

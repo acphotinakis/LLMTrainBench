@@ -275,6 +275,17 @@ The dashboard labels zero scores and offers a QA metric selector. Existing repor
 stay unchanged; rerun evaluation (no retraining) for the new protocol. See
 [scoring rules and uncertainty](docs/FINANCIAL_EVALUATION.md#qa-protocol-v2).
 
+For cross-size comparisons, build/audit a common suite with `build_suite.py
+--experiments NAME ...`, then pass `--suite PATH --compare-experiments NAME ...`
+to evaluation. The dashboard blocks pooling incompatible suite/protocol IDs.
+Small/medium/large are different recipes, not a controlled data-scaling study.
+New training tracks validation-best inference snapshots separately from rotating
+resume checkpoints; evaluation accepts `--checkpoint best|final` (default `final`).
+Legacy runs without recorded best evidence require `final`. Evaluation bundles
+include `training_summary.json` with measured exposure, validation results, curves,
+checkpoint selection, and explicit missing fields for portable dashboards. See
+the [shared-suite workflow](docs/FINANCIAL_EVALUATION.md#common-suite-across-training-sizes).
+
 ## 6. Open the UI
 
 ```bash

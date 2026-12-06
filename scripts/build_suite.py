@@ -60,6 +60,7 @@ def main(argv=None):
     parser.add_argument("--config", default=None, help="JSON defaults; explicit CLI flags override them.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--runs", default=None, help="Same explicit run manifest used for evaluation.")
+    mode.add_argument('--experiments', nargs='+', help='Build/audit against the union of these prepared named experiments.')
     mode.add_argument("--bootstrap", action="store_true", help="Freeze a local Parquet holdout before any training; requires --parquet-dir.")
     parser.add_argument("--output-dir", default=None, help="New suite folder, or an existing frozen suite to audit.")
     source = parser.add_mutually_exclusive_group()
@@ -70,8 +71,8 @@ def main(argv=None):
     parser.add_argument("--scan-rows", type=int, default=100000)
     apply_json_defaults(parser, argv)
     args = parser.parse_args(argv)
-    if bool(args.runs) == bool(args.bootstrap):
-        parser.error("Specify exactly one of --runs or --bootstrap.")
+    if sum(bool(value) for value in (args.runs, args.bootstrap, args.experiments)) != 1:
+        parser.error("Specify exactly one of --runs, --bootstrap, or --experiments.")
     if not args.output_dir:
         parser.error("--output-dir is required.")
     if args.scan_rows < 1 or not 1 <= args.questions <= args.documents:
@@ -84,6 +85,12 @@ def main(argv=None):
         runs = [{"dataset_id": str(Path(args.parquet_dir).resolve()), "dataset_sha": dataset_sha}]
         excluded = set()
         print("Bootstrap holdout: prepare all training samples AFTER freezing this suite.")
+    elif args.experiments:
+        from src.experiments import Experiment
+        from src.shared_suite import experiment_union
+        excluded, _, source_identity = experiment_union([Experiment(name) for name in args.experiments])
+        dataset_sha = source_identity[1]
+        runs = [{'dataset_id': source_identity[0], 'dataset_sha': dataset_sha}]
     else:
         runs, excluded = load_runs(json.loads(Path(args.runs).read_text()))
         dataset_sha = runs[0]["dataset_sha"]

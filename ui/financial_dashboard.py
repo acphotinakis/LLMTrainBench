@@ -16,7 +16,7 @@ import streamlit as st
 from ui.financial_results import (
     DEFAULT_RUN,
     RESULTS_ROOT,
-    aggregate_results,
+    direct_comparison_rows,
     discover_tests,
     infer_size_label,
     load_collection,
@@ -47,6 +47,10 @@ def comparison_chart(frame: pd.DataFrame, metric: str) -> alt.Chart:
                                   + ' · ' + frame['dtype'].astype(str))
         if 'protocol_id' in frame:
             frame['configuration'] += ' · ' + frame['protocol_id'].fillna('legacy').astype(str)
+        if 'checkpoint_choice' in frame:
+            frame['configuration'] += ' · ' + frame['checkpoint_choice'].fillna('unknown weights').astype(str)
+        if 'test' in frame:
+            frame['configuration'] += ' · ' + frame['test'].astype(str)
     base = alt.Chart(frame).encode(
         x=alt.X('configuration:N', title=None), xOffset='mode:N',
         y=alt.Y(f'{metric}:Q', title=METRICS[metric], scale=alt.Scale(zero=True),
@@ -105,17 +109,39 @@ def main() -> None:
         return
     for issue in data.issues:
         st.warning(issue)
+    if aggregate:
+        from ui.financial_results import comparison_groups
+        groups = comparison_groups(data.rows)
+        if len(groups) > 1:
+            st.warning('Incompatible evaluations: suite or scoring-protocol identifiers differ. Direct pooling is disabled; select a compatible group.')
+            labels = {f'{protocol} · suite {suite[:12]}': (suite, protocol) for suite, protocol in groups}
+            group = st.selectbox('Compatible comparison group', ['Choose a group', *labels])
+            if group == 'Choose a group':
+                return
+            data.rows = groups[labels[group]]
+            allowed = {row['test'] for row in data.rows}
+            data.qa = [row for row in data.qa if row['test'] in allowed]
+            data.prose = [row for row in data.prose if row['test'] in allowed]
+            data.config['tests'] = {key: value for key, value in data.config['tests'].items() if key in allowed}
+        if any('protocol_id' not in row for row in data.rows):
+            st.warning('Legacy evaluations lack a scoring-protocol identifier. View them individually; direct comparison cannot be verified.')
+            if len({row['test'] for row in data.rows}) > 1:
+                return
     models = sorted({r['model'] for r in data.rows})
     selected = st.sidebar.multiselect('Model families', models, default=models, key='models')
     modes = st.sidebar.multiselect('Configurations', ['baseline', 'adapted'], default=['baseline', 'adapted'], key='modes')
     st.sidebar.caption('All views follow these filters. Paired views require both configurations.')
-    display_rows = aggregate_results(data) if aggregate else data.rows
+    display_rows = direct_comparison_rows(data) if aggregate else data.rows
     frame = pd.DataFrame([r for r in display_rows if r['model'] in selected and r['mode'] in modes])
     if frame.empty:
         st.info('Select at least one model family and configuration.')
         return
     train_summaries, train_curves = load_training_runs(data.config)
     train_summary_df = pd.DataFrame([r for r in train_summaries if r['model'] in selected])
+    if not train_summary_df.empty and 'missing_fields' in train_summary_df:
+        incomplete = train_summary_df[train_summary_df.missing_fields.map(lambda value: bool(value) if isinstance(value, list) else False)]
+        if not incomplete.empty:
+            st.warning('Some training evidence is unavailable. Counts are not reconstructed from configured budgets.')
     if not train_summary_df.empty and 'test' in frame.columns and 'test' in train_summary_df.columns:
         merge_cols = [c for c in ('training_input_tokens', 'supervised_targets', 'optimizer_steps',
                                   'train_runtime_seconds', 'train_tokens_per_second', 'trainable_parameters')
@@ -125,8 +151,8 @@ def main() -> None:
                                 on=['test', 'model'], how='left')
     st.warning('These extraction evaluations do not measure broad financial reasoning or establish statistical significance.')
     if aggregate:
-        st.info('All tests: QA is weighted by question count; bits per byte is weighted by UTF-8 bytes. Repeated questions count again. Evaluation time is summed and peak memory is the maximum. Model IDs and dtypes remain separate.')
-        st.caption('Pooled results can combine different suites or adapter checkpoints and are exploratory. Adaptation deltas are calculated within each original test.')
+        st.info('Compatible evaluations are shown separately. Different training sizes, attempts, and checkpoint choices are never averaged into one model score.')
+        st.caption('Each row is one evaluation configuration. Adaptation deltas are calculated within each original test.')
     best_qa = frame.loc[frame.qa_accuracy.idxmax()]
     bpb_rows = frame.dropna(subset=['bits_per_byte'])
     best_bpb = bpb_rows.loc[bpb_rows.bits_per_byte.idxmin()] if not bpb_rows.empty else None
@@ -149,7 +175,7 @@ def main() -> None:
         with right:
             st.altair_chart(comparison_chart(frame, 'bits_per_byte'), width='stretch')
         st.subheader('Quality and resource comparison')
-        columns = ['test', 'test_count', 'suite_count', 'model', 'model_id', 'mode', 'protocol_id', 'qa_accuracy', 'qa_ci95_low', 'qa_ci95_high', 'normalized_amount_accuracy', 'normalized_ci95_low', 'normalized_ci95_high', 'format_compliance', 'bits_per_byte', 'seconds', 'peak_allocated_gib',
+        columns = ['test', 'test_count', 'suite_count', 'model', 'model_id', 'mode', 'checkpoint_choice', 'protocol_id', 'qa_accuracy', 'qa_ci95_low', 'qa_ci95_high', 'normalized_amount_accuracy', 'normalized_ci95_low', 'normalized_ci95_high', 'format_compliance', 'bits_per_byte', 'seconds', 'peak_allocated_gib',
                    'model_parameters', 'document_count', 'question_count', 'dtype']
         st.dataframe(frame[[c for c in columns if c in frame]], hide_index=True, width='stretch',
                      column_config={'qa_accuracy': st.column_config.NumberColumn('QA accuracy', format='%.2f'),
@@ -338,11 +364,12 @@ def main() -> None:
                     y=alt.Y('loss_value:Q', title='Loss'),
                     color=alt.Color('model:N', title='Model'),
                     strokeDash=alt.StrokeDash('split:N', title='Split'),
-                    tooltip=['model:N', 'split:N', alt.Tooltip(f'{x_axis}:Q', format=',.0f'), alt.Tooltip('loss_value:Q', format='.4f')],
+                    detail='test:N',
+                    tooltip=['test:N', 'model:N', 'split:N', alt.Tooltip(f'{x_axis}:Q', format=',.0f'), alt.Tooltip('loss_value:Q', format='.4f')],
                 ).properties(height=300)
                 st.altair_chart(loss_chart, width='stretch')            
     with provenance:
-        st.write('This pilot uses greedy generation, no chat template, and a shared 1,024-token context budget. Different tokenizers still affect rolling windows. Model sizes differ; BPB is not an isolated architecture test.')
+        st.write('This pilot uses greedy generation without a chat template. The exact context, scoring protocol, and shared-suite audit are recorded below. Different tokenizers affect rolling windows; model sizes and training recipes differ.')
         st.write('Training/validation exact document hashes were excluded when building the frozen suite. Near duplicates and contamination from original base-model pretraining are not ruled out.')
         provenance_test = st.selectbox('Provenance test', list(data.config['tests']))
         config = data.config['tests'][provenance_test]

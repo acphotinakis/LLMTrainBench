@@ -17,26 +17,25 @@ spec = importlib.util.spec_from_file_location("verify_paper", Path(__file__).wit
 verify = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verify)
 
-MAIN = r"""\documentclass[conference, letterpaper]{IEEEtran}
+MAIN = r"""\documentclass[sigconf]{acmart}
 \begin{document}
 \input{sections/intro}
-\bibliographystyle{IEEEtran}
-\bibliography{IEEEabrv,research-library}
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{projreport}
 \end{document}
 """
-BIB = '@article{Known, title={An {IEEE} report}, author={García, Ana}, year=2026, doi={10.1/example}}\n'
+BIB = '@article{Known, title={An {ACM} report}, author={García, Ana}, year=2026, doi={10.1/example}}\n'
 
 
 class ReportChecks(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="sqbm-report-verifier-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="llm-flow-report-verifier-")
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         (self.root / 'sections').mkdir()
-        self.write('main.tex', MAIN)
+        self.write('projreport.tex', MAIN)
         self.write('sections/intro.tex', r'A supported claim~\cite{Known}.')
-        self.write('IEEEabrv.bib', '@STRING{journal = "IEEE Journal"}\n')
-        self.write('research-library.bib', BIB)
+        self.write('projreport.bib', BIB)
 
     def write(self, name, text):
         p = self.root / name
@@ -52,10 +51,10 @@ class ReportChecks(unittest.TestCase):
         self.assertTrue(any(fragment.lower() in e.lower() for e in result['errors']), result)
 
     def built(self):
-        self.write('build/main/main.pdf', '%PDF-1.4\nfixture\n')
-        self.write('build/main/main.log', 'Output written on build/main/main.pdf\n')
-        self.write('build/main/main.blg', 'This is BibTeX\n')
-        self.write('build/main/main.bbl', r'\bibitem{Known} A reference')
+        self.write('projreport.pdf', '%PDF-1.4\nfixture\n')
+        self.write('projreport.log', 'Output written on projreport.pdf\n')
+        self.write('projreport.blg', 'This is BibTeX\n')
+        self.write('projreport.bbl', r'\bibitem{Known} A reference')
 
     def test_valid_active_report(self):
         self.assertEqual(self.check()['errors'], [])
@@ -70,7 +69,7 @@ class ReportChecks(unittest.TestCase):
             self.assertTrue(verify.check_report(Path(directory), source_only=True)['errors'])
 
     def test_empty_entry(self):
-        self.write('main.tex', '% comments only\n')
+        self.write('projreport.tex', '% comments only\n')
         self.fails('Empty source')
 
     def test_missing_included_source(self):
@@ -80,20 +79,19 @@ class ReportChecks(unittest.TestCase):
     def test_dynamic_and_unbraced_inputs_fail_closed(self):
         for value in [r'\input\sectionname', r'\input{\sectionname}', r'\input{\path{intro}}']:
             with self.subTest(value=value):
-                self.write('main.tex', MAIN.replace(r'\input{sections/intro}', value))
+                self.write('projreport.tex', MAIN.replace(r'\input{sections/intro}', value))
                 self.assertTrue(self.check()['errors'])
 
     def test_input_cycle(self):
-        self.write('sections/intro.tex', r'\input{main.tex}')
+        self.write('sections/intro.tex', r'\input{projreport.tex}')
         self.fails('Cyclic')
 
     def test_path_escape(self):
-        self.write('main.tex', MAIN.replace('sections/intro', '../main'))
+        self.write('projreport.tex', MAIN.replace('sections/intro', '../projreport'))
         self.fails('escapes')
 
     def test_archive_and_build_sources_are_not_active(self):
         self.write('archive/old.tex', r'\cite{Missing} TODO')
-        self.write('build/main/junk.tex', r'\cite{Missing} TODO')
         self.assertEqual(self.check()['errors'], [])
         self.assertEqual(len(self.check()['tex_files']), 2)
 
@@ -102,25 +100,22 @@ class ReportChecks(unittest.TestCase):
         self.write('unused.bib', '@misc{Orphan,title={Hidden},url={https://example.org}}')
         self.fails('no entry in loaded')
 
-    def test_duplicate_keys_same_file_and_across_bibliographies(self):
-        self.write('research-library.bib', BIB + BIB)
+    def test_duplicate_keys_in_bibliography(self):
+        self.write('projreport.bib', BIB + BIB)
         self.fails('Duplicate bibliography key')
-        self.write('research-library.bib', BIB)
-        self.write('IEEEabrv.bib', BIB)
-        self.fails('Duplicate bibliography key across')
 
     def test_malformed_bibliography_does_not_pass_key_regex(self):
         for text in [BIB[:-2], '@article{Known,title=}', '@article{Known,title={x} year=2026}', '@article{Known,title="unterminated}']:
             with self.subTest(text=text):
-                self.write('research-library.bib', text)
+                self.write('projreport.bib', text)
                 self.assertTrue(self.check()['errors'])
 
     def test_nested_values_strings_and_concatenation(self):
-        self.write('research-library.bib', '@string{prefix="Verified"}\n@article{Known,title=prefix # { {nested} title},year=2026,url={https://example.org}}')
+        self.write('projreport.bib', '@string{prefix="Verified"}\n@article{Known,title=prefix # { {nested} title},year=2026,url={https://example.org}}')
         self.assertEqual(self.check()['errors'], [])
 
     def test_unused_library_entries_and_nocite_are_not_debts(self):
-        self.write('research-library.bib', BIB + '@misc{Unused,title={Library},year=2026}\n')
+        self.write('projreport.bib', BIB + '@misc{Unused,title={Library},year=2026}\n')
         self.write('sections/intro.tex', r'\cite{Known}\nocite{*}')
         result = self.check()
         self.assertEqual(result['errors'], [])
@@ -128,10 +123,6 @@ class ReportChecks(unittest.TestCase):
 
     def test_legitimate_unicode_and_table_emphasis(self):
         self.write('sections/intro.tex', r'García and 李 discuss results~\cite{Known}. \textbf{A}\textbf{B}\textbf{C}\textbf{D}')
-        self.assertEqual(self.check()['errors'], [])
-
-    def test_legacy_vendored_abbreviation_encoding(self):
-        (self.root / 'IEEEabrv.bib').write_bytes(b'% Garc\xeda\n@string{journal="IEEE"}\n')
         self.assertEqual(self.check()['errors'], [])
 
     def test_rendered_debt_blocks_but_author_comments_do_not(self):
@@ -146,10 +137,10 @@ class ReportChecks(unittest.TestCase):
         self.write('sections/intro.tex', r'\label{x}\label{x}\cite{Known}')
         self.fails('Duplicate source labels')
 
-    def test_wrong_class_packages_and_bibliography_order(self):
-        for text in [MAIN.replace('IEEEtran}', 'report}', 1), MAIN.replace(r'\begin{document}', r'\usepackage{geometry}\begin{document}'), MAIN.replace('IEEEabrv,research-library', 'research-library,IEEEabrv')]:
+    def test_wrong_class_packages_and_bibliography(self):
+        for text in [MAIN.replace('acmart}', 'report}', 1), MAIN.replace(r'\begin{document}', r'\usepackage{geometry}\begin{document}'), MAIN.replace('projreport', 'other')]:
             with self.subTest(text=text):
-                self.write('main.tex', text)
+                self.write('projreport.tex', text)
                 self.assertTrue(self.check()['errors'])
 
     def test_existing_output_is_required_for_acceptance(self):
@@ -160,33 +151,33 @@ class ReportChecks(unittest.TestCase):
         self.assertEqual(self.check(source_only=False)['errors'], [])
         old = time.time() - 60
         for suffix in ['pdf', 'log']:
-            os.utime(self.root / f'build/main/main.{suffix}', (old, old))
+            os.utime(self.root / f'projreport.{suffix}', (old, old))
         self.fails('Stale PDF/log', source_only=False)
 
     def test_recorder_tracks_changed_figures(self):
         self.write('plot.pdf', '%PDF-1.4\nfigure')
         self.built()
-        self.write('build/main/main.fls', 'INPUT ./plot.pdf\n')
+        self.write('projreport.fls', 'INPUT ./plot.pdf\n')
         future = time.time() + 60
         os.utime(self.root / 'plot.pdf', (future, future))
         self.fails('Stale PDF/log', source_only=False)
 
     def test_log_citation_error_blocks_existing_pdf(self):
         self.built()
-        self.write('build/main/main.log', "LaTeX Warning: Citation `Known' on page 1 undefined\n")
+        self.write('projreport.log', "LaTeX Warning: Citation `Known' on page 1 undefined\n")
         self.fails('Build log:', source_only=False)
 
     def test_missing_bibtex_output_and_bibtex_error(self):
         self.built()
-        (self.root / 'build/main/main.bbl').unlink()
+        (self.root / 'projreport.bbl').unlink()
         self.fails('Missing BibTeX', source_only=False)
         self.built()
-        self.write('build/main/main.blg', 'Repeated entry---line 2\n')
+        self.write('projreport.blg', 'Repeated entry---line 2\n')
         self.fails('BibTeX log:', source_only=False)
 
     def test_bibtex_error_summary_blocks_acceptance(self):
         self.built()
-        self.write('build/main/main.blg', '(There were 2 error messages)\n')
+        self.write('projreport.blg', '(There were 2 error messages)\n')
         self.fails('BibTeX log:', source_only=False)
 
     def test_duplicate_float_argument_is_reported_not_automatically_fixed(self):

@@ -43,7 +43,7 @@ def score_answer(response, answers):
     return float(canonical_answer(response) in {canonical_answer(a) for a in answers})
 
 
-def load_runs(run_dirs):
+def load_runs(run_dirs, checkpoint='final'):
     runs, excluded = [], set()
     for label, directory in run_dirs.items():
         root = Path(directory)
@@ -67,7 +67,7 @@ def load_runs(run_dirs):
                 runs.append({"label": label, "kind": "scratch", "run_dir": str(root.resolve()),
                                  "model_id": "scratch/" + config["config"]["arch"], "model_sha": None,
                                  "dataset_id": config["DATASET_ID"], "dataset_sha": config["dataset_sha"],
-                                 "training_config": config})
+                                 "training_config": {**config, 'run_dir': str(root.resolve())}})
                 continue
         adapter = root / "adapter"
         required = [root / "run_config.json", root / "split_manifest.json",
@@ -101,7 +101,7 @@ def load_runs(run_dirs):
         runs.append({"label": label, "model_id": config["MODEL_ID"],
                          "model_sha": config["model_sha"], "dataset_id": config["DATASET_ID"],
                          "dataset_sha": config["dataset_sha"], "adapter": str(adapter),
-                         "training_config": config,
+                         "training_config": {**config, 'run_dir': str(root.resolve())},
                          "manifest_sha256": hashlib.sha256(required[1].read_bytes()).hexdigest(),
                          "adapter_sha256": hashlib.sha256(
                              (adapter / "adapter_model.safetensors").read_bytes()).hexdigest()})
@@ -109,6 +109,9 @@ def load_runs(run_dirs):
         raise ValueError("At least one completed run is required.")
     if len({(r["dataset_id"], r["dataset_sha"]) for r in runs}) != 1:
         raise ValueError("Training runs use different dataset revisions; align their source data first.")
+    from src.validation_checkpoints import select_checkpoint
+    for run in runs:
+        select_checkpoint(run, checkpoint)
     return runs, excluded
 
 
@@ -259,9 +262,17 @@ def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, devic
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=False)
     sources = [Path(__file__), Path(__file__).with_name('qa_protocol.py'),
-               Path(__file__).with_name('financial_harness.py'), Path(__file__).with_name('scratch_harness.py')]
+               Path(__file__).with_name('financial_harness.py'), Path(__file__).with_name('scratch_harness.py'),
+               Path(__file__).with_name('training_evidence.py'), Path(__file__).with_name('validation_checkpoints.py')]
+    from src.training_evidence import training_summary
+    evidence = training_summary(runs)
+    (output / 'training_summary.json').write_text(json.dumps(evidence, indent=2, allow_nan=False))
+    for warning in evidence['warnings']:
+        print('[evidence]', warning, flush=True)
     freeze = {"suite_sha256": digest, "dataset_sha": suite["dataset_sha"],
                   "protocol_id": PROTOCOL_ID, "generation": GENERATION,
+                  'shared_suite_audit': json.loads((Path(suite_path).parent / 'shared_suite_audit.json').read_text())
+                  if (Path(suite_path).parent / 'shared_suite_audit.json').is_file() else None,
                   "evaluator_sources_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sources},
                   "uncertainty": {"accuracy": "Wilson 95%", "paired_change": "paired question bootstrap 95%", "seed": 42, "resamples": 10000},
                   "purpose": suite["purpose"], "runs": runs, "max_length": max_length,
@@ -307,7 +318,8 @@ def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, devic
             model = wrapper = None
             try:
                 if scratch:
-                    wrapper = ScratchHarness(run["run_dir"], mode, device, max_length)
+                    wrapper = ScratchHarness(run["run_dir"], mode, device, max_length,
+                                             checkpoint_file=run.get('checkpoint_file') if mode == 'adapted' else None)
                     model = wrapper.model
                 else:
                     model = load_base(run["model_id"], run["model_sha"], device, "none", dtype)
@@ -340,6 +352,7 @@ def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, devic
                 qa_samples[(run['label'], mode)] = questions
                 qa_stats = qa_summary(questions)
                 row = {"model": run["label"], "model_id": run["model_id"], "mode": mode,
+                           'checkpoint_choice': run.get('selected_checkpoint', {}).get('choice'),
                            "protocol_id": PROTOCOL_ID,
                            "normalized_amount_accuracy": qa_stats['normalized_amount_accuracy']['accuracy'],
                            "format_compliance": qa_stats['format_compliance']['accuracy'],

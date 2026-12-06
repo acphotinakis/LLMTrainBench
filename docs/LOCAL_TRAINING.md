@@ -1,5 +1,15 @@
 # Local financial training
 
+New LoRA and scratch runs record validation-best inference snapshots under `best/`
+and their fixed validation protocol in `checkpoint_selection.json`. Evaluation
+accepts `--checkpoint best|final`; best requires recorded evidence and never uses
+frozen test scores. Resume-checkpoint rotation preserves `best/`. Prior best
+snapshots consume additional disk space. See the
+[selection and portable evidence guide](FINANCIAL_EVALUATION.md#portable-training-evidence-and-bestfinal-weights).
+Small/medium/large change multiple recipe settings and are not controlled scaling
+experiments; hold model architecture, rank, learning rate, training context, and
+evaluation suite fixed when studying training-budget effects.
+
 The [README](../README.md) is the ordered command reference. New work uses named
 experiments through `scripts/experiment.py`; direct trainer scripts remain
 available for older runs and advanced flags.

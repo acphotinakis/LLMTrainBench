@@ -10,10 +10,12 @@ from src.tokenizer import safe_decode, tokenizer_from_spec
 
 
 class ScratchHarness(LM):
-    def __init__(self, run_dir, mode="adapted", device="cpu", max_length=1024):
+    def __init__(self, run_dir, mode="adapted", device="cpu", max_length=1024, checkpoint_file=None):
         super().__init__()
         folder = Path(run_dir) / "model"
         path = folder / ("initial_model.pt" if mode == "baseline" else "model.pt")
+        if checkpoint_file is not None:
+            path = Path(checkpoint_file)
         checkpoint = load_checkpoint(path, map_location="cpu")
         config = checkpoint["config"]
         self.model = build_model(config).to(device)

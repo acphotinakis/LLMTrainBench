@@ -13,6 +13,7 @@ from src.run_artifacts import write_json
 
 
 def evaluation_exclusions(root):
+    """Load frozen document exclusions for both shared and per-experiment suites."""
     # Scoring protocol versions do not change suite identity or exclusions.
     # Both legacy and v2 evaluations must retain the same frozen document hashes.
     root = Path(root)

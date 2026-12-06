@@ -37,6 +37,9 @@ def load_results(path: Path) -> EvaluationResults:
         raise ValueError('Duplicate model/mode rows in comparison.json.')
     config_path = path / 'evaluation_config.json'
     config = json.loads(config_path.read_text()) if config_path.exists() else {}
+    evidence_path = path / 'training_summary.json'
+    if evidence_path.is_file():
+        config['training_summary'] = json.loads(evidence_path.read_text())
     improvement_path = path / 'improvement.json'
     improvements = json.loads(improvement_path.read_text()) if improvement_path.exists() else []
     paired = {r['model']: r.get('qa_paired') for r in improvements}
@@ -178,7 +181,8 @@ def aggregate_results(data: EvaluationResults) -> list[Record]:
     """
     groups: dict[tuple, list[Record]] = {}
     for row in data.rows:
-        key = (row['model'], row['mode'], row.get('model_id'), row.get('dtype'), row.get('protocol_id', 'legacy'))
+        key = (row['model'], row['mode'], row.get('model_id'), row.get('dtype'),
+               row['suite_sha256'], row.get('protocol_id', 'legacy'), row.get('checkpoint_choice'))
         groups.setdefault(key, []).append(row)
     pooled = []
     for rows in groups.values():
@@ -194,6 +198,8 @@ def aggregate_results(data: EvaluationResults) -> list[Record]:
             'model': first['model'], 'mode': first['mode'], 'model_id': first.get('model_id'),
             'dtype': first.get('dtype'), 'test_count': len(rows),
             'protocol_id': first.get('protocol_id', 'legacy'),
+            'suite_sha256': first['suite_sha256'],
+            'checkpoint_choice': first.get('checkpoint_choice'),
             'suite_count': len({r['suite_sha256'] for r in rows}),
             'qa_accuracy': sum(r['qa_accuracy'] * r['question_count'] for r in rows) / questions if questions else None,
             'bits_per_byte': bpb, 'question_count': questions, 'document_count': documents,
@@ -311,6 +317,14 @@ def load_training_runs(config: Record, root: Path = ROOT) -> tuple[list[Record],
     for test_name, test_cfg in tests_cfg.items():
         if not isinstance(test_cfg, dict):
             continue
+        if 'training_summary' in test_cfg:
+            for exported in test_cfg['training_summary']['runs']:
+                summary = {k: v for k, v in exported.items() if k != 'curves'}
+                summary['test'] = test_name
+                summaries.append(summary)
+                curves.extend({**row, 'model': exported['model'], 'test': test_name}
+                              for row in exported.get('curves', []))
+            continue
         for run_entry in test_cfg.get('runs', []):
             label = run_entry.get('label')
             raw_dir = run_entry.get('run_dir') or run_entry.get('training_config', {}).get('run_dir')
@@ -373,3 +387,21 @@ def load_training_runs(config: Record, root: Path = ROOT) -> tuple[list[Record],
                         curve_row['test'] = test_name
                     curves.append(curve_row)
     return summaries, curves
+
+
+def comparison_groups(rows):
+    """Only equal frozen suite and explicit scoring protocol form a direct comparison."""
+    groups = {}
+    for row in rows:
+        key = (row['suite_sha256'], row.get('protocol_id', 'legacy_unversioned'))
+        groups.setdefault(key, []).append(row)
+    return groups
+
+
+def direct_comparison_rows(data):
+    """Keep each evaluated training artifact separate, including across sizes."""
+    if len(comparison_groups(data.rows)) != 1:
+        raise ValueError('Direct comparison requires matching suite and protocol identifiers.')
+    if any('protocol_id' not in row for row in data.rows) and len({row.get('test') for row in data.rows}) > 1:
+        raise ValueError('Legacy scoring protocol is unknown across evaluations.')
+    return [{**row, 'test_count': 1, 'suite_count': 1} for row in data.rows]

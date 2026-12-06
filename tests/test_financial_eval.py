@@ -103,6 +103,9 @@ class FinancialEvaluationTests(unittest.TestCase):
             runs, excluded = load_runs({"test": root})
             self.assertEqual(excluded, {"c" * 64})
             self.assertEqual(runs[0]["model_sha"], "a" * 40)
+            self.assertEqual(runs[0]['selected_checkpoint']['choice'], 'final')
+            with self.assertRaisesRegex(ValueError, 'no recorded validation-best'):
+                load_runs({'test': root}, checkpoint='best')
             (adapter / "adapter_config.json").write_text(json.dumps(
                 {"base_model_name_or_path": "wrong/base"}))
             with self.assertRaises(ValueError):

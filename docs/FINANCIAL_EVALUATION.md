@@ -70,6 +70,7 @@ experiments/<name>/
       comparison.json
       comparison.csv
       improvement.json
+      training_summary.json
       requirements_freeze.txt
       evaluation_utils.py
       <model>_<baseline-or-adapted>/
@@ -82,6 +83,108 @@ Success prints **Saved evaluation:** and writes `status: complete`. Exceptions
 write `status: failed` while preserving snapshots and any partial exports. An
 abrupt process kill can leave status running; inspect the log and processes.
 A summary appearing in the dashboard alone does not prove a complete comparison.
+
+## Common suite across training sizes
+
+Small/medium/large are different recipes: architecture, LoRA rank, learning rate,
+context, and training budget can change. They are **not a controlled data-scaling
+study**. For a future scaling study, keep architecture, rank, learning rate,
+training context, and test suite fixed; vary only the intended training budget.
+
+For already prepared experiments, build a NEW common suite using their union of
+training and validation exclusions (run where their data is available):
+
+```bash
+uv run python scripts/build_suite.py \
+  --experiments cloud_financial_small_v1 cloud_financial_medium_v1 cloud_financial_large_v1 \
+  --parquet-dir data/financial-english-source-corpus/raw \
+  --output-dir llm_flow_evaluation/suites/cloud_common_v1 \
+  --documents 1000 --questions 500 --scan-rows 1000000
+```
+
+Audit an existing candidate without modifying it:
+
+```bash
+uv run python scripts/experiment.py audit-suite cloud_financial_small_v1 \
+  --experiments cloud_financial_medium_v1 cloud_financial_large_v1 \
+  --suite llm_flow_evaluation/suites/cloud_common_v1/suite.json \
+  --output logs/cloud_common_audit.json
+```
+
+The audit verifies freeze hash and source revision, revalidates prepared samples,
+and checks all listed samples plus available registered run train/validation
+manifests. Completed runs with missing manifests fail. An existing suite is never
+assumed safe because of its name or previous scores. This checks exact documents,
+not near duplicates or original base-pretraining contamination. Choose a new
+audit filename when rerunning; existing audit files are not overwritten.
+
+Evaluate every experiment using that exact suite and common context:
+
+```bash
+for size in small medium large; do
+  CUDA_VISIBLE_DEVICES=0 uv run --extra cuda --extra eval python scripts/experiment.py \
+    evaluate "cloud_financial_${size}_v1" --device cuda --context 512 \
+    --checkpoint final \
+    --suite llm_flow_evaluation/suites/cloud_common_v1/suite.json \
+    --compare-experiments cloud_financial_small_v1 cloud_financial_medium_v1 cloud_financial_large_v1 \
+    || break
+done
+```
+
+The union audit is repeated and snapshotted into each evaluation. Neither training
+data nor the original suite is replaced. For future sampling, bootstrap suites
+under `llm_flow_evaluation/suites/` are automatically included in preparation
+exclusions. Never tune recipes or choose checkpoints using frozen test scores.
+
+The dashboard requires matching suite and scoring-protocol identifiers for direct
+multi-evaluation pooling. Incompatible reports show a warning and require an
+explicit compatible group. Unversioned legacy exports cannot establish protocol
+compatibility across tests. Matching suites do not remove training-budget,
+precision, context, or architecture confounders.
+
+## Portable training evidence and best/final weights
+
+Every new evaluation exports `results/training_summary.json`: measured training
+tokens/optimizer steps, configured effective batch/LR/LoRA rank, sample hash,
+packed-token denominator (raw HDF5 tokens for scratch), token-equivalent epochs,
+baseline/final validation metrics, selected checkpoint path/step/reason/protocol,
+measured selected-checkpoint exposure, and loss curves. Total training exposure
+and exposure at the selected checkpoint are separate. Token-equivalent epochs
+count repeated input exposure, not unique corpus coverage.
+
+Missing artifacts yield null fields plus `missing_fields` and warnings; counts
+are never inferred from configured budgets. Resumed PEFT runtimes are not assumed
+cumulative; unsupported cumulative throughput stays unavailable. The dashboard
+prefers the snapshot over live run paths, allowing teammates to view costs/curves
+without weights or the original server. Older exports fall back to available run
+artifacts and may remain incomplete.
+
+New LoRA/scratch training records `checkpoint_selection.json`. Each lower finite
+fixed validation loss saves an immutable inference snapshot under
+`best/step_<step>_<unique>/`, recording step, loss, protocol, token counts, hashes,
+and reason. Initial base/random evaluation is not a candidate; ties keep the
+earlier candidate. Scratch final selection uses the same seeded batch protocol
+as periodic checks, even if final reporting uses a different batch count. Resume
+rejects changed selection protocols. Best means best among recorded validation
+checks, not every optimizer step; frozen test scores never participate.
+
+```bash
+# Best checkpoint WITHIN each selected attempt:
+uv run --extra eval python scripts/experiment.py evaluate financial_medium_v1 \
+  --device auto --context 512 --checkpoint best
+
+# Original behavior and default; works for legacy completed runs:
+uv run --extra eval python scripts/experiment.py evaluate financial_medium_v1 \
+  --device auto --context 512 --checkpoint final
+```
+
+`scripts/evaluate_models.py` also accepts `--checkpoint best|final`. Best requests
+fail for missing evidence; there is no guessed best or final fallback. Inference
+snapshots do not replace resumable optimizer checkpoints. Rotating checkpoint
+cleanup never visits `best/`; prior best snapshots remain for provenance and use
+additional disk space. Whole-attempt retention still protects selected and
+evaluation-referenced runs. `select-best` chooses BETWEEN attempts using comparable
+final validation metrics; it is separate from this within-attempt selection.
 
 ## Frozen tests and compatibility
 
@@ -169,8 +272,8 @@ method, and source hashes. Supporting evaluator modules are copied alongside the
 existing evaluator snapshot. Dashboard Overview lets you select strict accuracy,
 normalized accuracy, or format compliance, labels zero scores, and shows accuracy
 intervals. Adaptation impact shows paired intervals/counts and error categories.
-Legacy exports remain readable without invented v2 scores. Pooled views keep
-protocols separate and do not invent pooled confidence intervals.
+Legacy exports remain readable without invented v2 scores. Cross-evaluation views
+keep artifact scores separate and do not invent pooled confidence intervals.
 
 Scratch baseline = random initialization; adapted = scratch-trained weights.
 PEFT baseline = pretrained base; adapted = base plus adapter. These changes have
@@ -219,20 +322,21 @@ files and does not download models or sync Drive. No GPU is needed to view them.
 | Answer explorer | `financial_qa` records in `<model>_<mode>/samples.jsonl`; recorded responses and correctness, not rescoring |
 | Passage scores | `financial_prose` records in those sample files; log likelihood, UTF-8 bytes, and text |
 | Protocol & provenance | `evaluation_config.json`; model/training config, revisions, device, precision, context |
-| All tests | Loaded summaries/samples pooled across evaluations, keeping model IDs and dtypes separate |
+| Training cost | Portable `training_summary.json`; older exports fall back to available run metrics/logs |
+| All tests | Separate report rows within a compatible suite/protocol group; no averaging across training sizes or attempts |
 
 `selection.json` beside `results/` is the authoritative orchestration snapshot.
 The dashboard's protocol panel uses the evaluator's corresponding model records.
-The viewer calculates deltas itself rather than reading `improvement.json`, and
-builds CSV downloads from loaded summaries rather than reading `comparison.csv`.
+The viewer calculates simple deltas from summary rows and reads recorded paired
+intervals/counts from `improvement.json`. CSV downloads use loaded summaries.
 It never executes `evaluation_utils.py` snapshots or harness code strings.
 
-Pooled QA is question-count weighted; BPB is UTF-8-byte weighted. Time is summed,
-memory is the maximum available allocation, and missing memory stays blank.
-Repeated questions count again. Mixed suites/checkpoints are exploratory;
-paired changes stay within each original evaluation. Missing samples produce
-warnings and can make pooled BPB unavailable. Training logs/token counts remain
-in attempt folders; training alone does not create quality charts.
+Each evaluation's BPB is UTF-8-byte weighted; QA is the fraction of its questions
+answered correctly. Time and memory remain per configuration, with missing
+memory blank. Cross-size results are separate, not pooled replicates. Paired
+changes stay within each original evaluation. Missing samples produce warnings.
+New bundles snapshot training logs/counts needed for display; training alone does
+not create quality charts.
 
 ## Legacy runs and Colab
 

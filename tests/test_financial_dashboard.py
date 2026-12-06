@@ -326,3 +326,7 @@ class CollectionTests(SavedResultsFixture):
                 self.assertFalse(app.exception)
                 app.selectbox(key='evaluation_test').set_value('All tests').run()
                 self.assertFalse(app.exception)
+                self.assertTrue(any('Incompatible evaluations' in warning.value for warning in app.warning))
+                compatible = next(box for box in app.selectbox if box.label == 'Compatible comparison group')
+                compatible.set_value(compatible.options[1]).run()
+                self.assertFalse(app.exception)

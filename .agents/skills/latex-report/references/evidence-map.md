@@ -1,39 +1,24 @@
-# SQBM claim-to-artifact map
+# LLM Flow claim-to-artifact map
 
-Resolve paths from the workspace. Inspect the exact artifact immediately before
-writing a number. This map routes inspection; it does not certify every stored
-result or turn old status prose into current measured evidence.
+Resolve paths from the `llm_flow` workspace root (`/Users/acphotinakis/Documents/Fall2026/MGIS489/project/llm_flow/`). Inspect the exact artifact immediately before writing a number. This map routes inspection; it does not turn unrun configs into measured results.
 
 | Claim | Sources to inspect |
 |---|---|
-| Reported simulator/compiler observations | `deliverables/report/sections/03_evaluation.tex`, its explicit artifact bindings, and the owning task's retained evidence |
-| Reviewed simulator examples | `standardized-quantum-benchmarks/results/examples/`, `results/GENERATION_LOG.md` when present, and `results/README.md` |
-| Reviewed compiler examples | `standardized-quantum-benchmarks/results/compiler-examples/`, its manifests/logs, and `docs/compiler-reproduction.md` |
-| Scientific acceptance, measurements, seed/bit-order contracts | `standardized-quantum-benchmarks/crates/`, `schemas/`, `benchmarks/`, and the corresponding tests |
-| Scope, implementation state, unresolved gates | `standardized-quantum-benchmarks/docs/STATUS.md`, `ROADMAP.md`, and the specific milestone/task TASK.md, PLAN.md, REPORT.md |
-| Reproduction/environment | The relevant task's invocation/manifests, pinned requirements, hashes, host/schedule fields, and reproduction guide |
-| Related work | `deliverables/report/research-library-index.md`, `research-library.bib`, and actual local papers under `research/sources/` |
-| Terminology/architecture context | `wiki/glossary.md`, `wiki/architecture/`, then verify against current code/contracts |
+| Report structure & writing prompts | `Fine-Tuning-Report/LAYOUT.md`, `Fine-Tuning-Report/projreport.tex` |
+| Project overview, CLI commands, eval isolation | `AGENTS.md`, `README.md`, `docs/LOCAL_TRAINING.md` |
+| Financial corpus, preprocessing, splits, leakage prevention | `src/training_data.py`, `src/financial_eval.py`, `config/presets.py` |
+| Scratch model architecture (RoPE, RMSNorm, GQA, ~51M params) | `src/models/`, `src/models/factory.py`, `config/config.py`, `config/presets.py` |
+| Post-training / LoRA / QLoRA configs & stages | `config/post_training_config.py`, `config/loader.py`, `configs/`, `configs/smoke/`, `src/post_training/` |
+| Training scripts & compute setup | `scripts/train_scratch.py`, `docs/LOCAL_TRAINING.md` |
+| Evaluation methodology & metrics (BPB, task accuracy, benchmarks) | `src/financial_eval.py`, `llm_flow_evaluation/`, `docs/FINANCIAL_EVALUATION.md`, `docs/COLAB_MODEL_COMPARISON.md` |
+| Measured results & dashboard summaries | `ui/financial_results.py`, saved run/eval JSONs or logs on disk |
+| Unit tests & contract checks | `tests/` (`uv run python -m unittest discover -s tests`) |
 
-Paths such as `results/` and `docs/` in a task are normally implementation-root
-paths; older records may use the former `projects/` workspace. Resolve the
-artifact rather than copying an obsolete path or fabricating a replacement.
-Ignored evidence is still evidence on disk; absence from Git is not proof of
-failure, and presence of a folder is not proof of a verified result. Missing
-full datasets cannot be replaced by a few reviewed examples for aggregate claims.
+Keep these distinct:
 
-Keep these distinct, following the report AGENTS.md and current verified records:
+- **Configured/implemented** (architectures, hyperparameters, presets, training pipelines in `config/` and `src/`) vs. **measured** (actual metrics from completed training/eval logs on disk).
+- **Smoke runs** (`configs/smoke/`) vs. **full runs** (`configs/`).
+- **Unit tests** (`tests/`) verify code contracts, not model accuracy or benchmark performance.
+- **Tokenizer comparability**: per-token losses from different tokenizers (scratch vs. Qwen 2.5, SmolLM2, Pythia) are not directly comparable; use bits per byte (BPB) or task-level metrics.
 
-- Simulator/compilation results may support their recorded observations on the
-  declared cases, SDK versions, host, seeds, and timing boundaries.
-- Runtime golden vectors/schema tests support local contract behavior, not
-  runtime throughput, latency, or live SDK execution measurements.
-- Proposed hardware and mitigation protocols are not executed experiments.
-
-The existing report describes 120 measured simulator passes and 420 measured
-compiler samples. Those are claims to trace, not constants to insert whenever
-numbers are missing. Never infer hardware validation, remote-CI success,
-quantum advantage, or universal SDK superiority from local software checks.
-For derived quantities, preserve units, denominator, warmup policy, and source
-bindings; record the derivation beside the table or in the task record. Retain
-negative results and limitations. No experiment rerun is authorized by this skill.
+Retain negative results, hardware constraints (Apple Silicon / 48 GB unified memory), and limitations. No training or evaluation rerun is authorized by this skill unless explicitly requested.

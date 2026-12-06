@@ -291,8 +291,30 @@ def train(args):
                 return result
 
         performance = PerformanceReport(device, args.batch_size * args.grad_accum * world)
+        from src.validation_checkpoints import ValidationTracker
+        validation_protocol = {'method': 'fixed_packed_validation_v1',
+                               'model_sha': model_sha,
+                               'validation_blocks_sha256': hashlib.sha256(json.dumps(list(splits['eval']['input_ids'])).encode()).hexdigest(),
+                               'sample_sha256': sample['sample_sha256'], 'seed': args.seed,
+                               'blocks': len(splits['eval']), 'block_size': args.block_size,
+                               'batch_size': args.batch_size, 'world_size': world,
+                               'dtype': str(dtype), 'quantization': quantization}
+        tracker = ValidationTracker(run.path, validation_protocol) if rank == 0 else None
+        selection_active = False
+
+        def save_best_adapter(folder, adapter_model=model):
+            destination = folder / 'adapter'
+            adapter_model.save_pretrained(str(destination))
+            tokenizer.save_pretrained(str(destination))
+            write_json(destination / 'run_config.json', json.loads((run.path / 'run_config.json').read_text()))
+            return destination
 
         class ArtifactCallback(TrainerCallback):
+            def on_evaluate(self, training_args, state, control, metrics=None, **kwargs):
+                if selection_active and state.is_world_process_zero and metrics and 'eval_loss' in metrics:
+                    tracker.consider(float(metrics['eval_loss']), state.global_step, save_best_adapter,
+                                     {**totals(), 'optimizer_steps': state.global_step})
+
             def on_step_begin(self, training_args, state, control, **kwargs):
                 if args.perf_every and state.is_world_process_zero:
                     synchronize(device)
@@ -317,7 +339,8 @@ def train(args):
 
             def on_save(self, training_args, state, control, **kwargs):
                 if state.is_world_process_zero:
-                    write_json(run.path / "checkpoints" / f"checkpoint-{state.global_step}" / "token_counts.json", totals())
+                    write_json(run.path / "checkpoints" / f"checkpoint-{state.global_step}" / "token_counts.json",
+                               {**totals(), 'optimizer_steps': state.global_step})
 
         required = {"eval_strategy", "use_cpu", "gradient_checkpointing_kwargs"}
         if not required <= set(inspect.signature(TrainingArguments).parameters):
@@ -355,6 +378,7 @@ def train(args):
             run.write("baseline_metrics.json", baseline)
             run.status("training")
         start = time.perf_counter()
+        selection_active = True
         resumed_state = TrainerState.load_from_json(str(Path(args.resume) / "trainer_state.json")) if args.resume else None
         budget_done = resumed_state is not None and (
             (args.max_steps is not None and resumed_state.global_step >= args.max_steps)
@@ -380,6 +404,8 @@ def train(args):
         if not args.skip_eval:
             adapted["eval_perplexity"] = float(torch.exp(torch.tensor(adapted["eval_loss"], dtype=torch.float64)))
         if rank == 0:
+            tracker.finish(run.path / 'adapter', trainer.state.global_step,
+                           adapted.get('eval_loss'), {**totals(), 'optimizer_steps': trainer.state.global_step})
             run.write("metrics.json", {"baseline": baseline, "adapted": adapted,
                                         "loss_change": None if args.skip_eval else adapted["eval_loss"] - baseline["baseline_loss"],
                                         "training": {**training_metrics, **totals(), "optimizer_steps": trainer.state.global_step,

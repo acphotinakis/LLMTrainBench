@@ -12,7 +12,7 @@ from src.experiments import MODELS, Experiment
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for command in ("init", "freeze", "prepare", "train", "select", "select-best", "rank", "prune", "register", "status", "evaluate"):
+    for command in ("init", "freeze", "prepare", "train", "select", "select-best", "rank", "prune", "register", "status", "evaluate", "audit-suite"):
         sub = commands.add_parser(command)
         sub.add_argument("name", help="Experiment name under experiments/.")
         if command == "init":
@@ -52,6 +52,13 @@ def main(argv=None):
             sub.add_argument("--models", nargs="+", choices=list(MODELS), help="Explicit subset; default requires all configured models.")
             sub.add_argument("--device", choices=["auto", "mps", "cuda", "cpu"], default="auto")
             sub.add_argument("--context", type=int)
+            sub.add_argument('--checkpoint', choices=['best', 'final'], default='final')
+            sub.add_argument('--suite', help='Candidate frozen suite.json; audited against every listed experiment.')
+            sub.add_argument('--compare-experiments', nargs='+', help='Other experiments included in the union overlap audit.')
+        elif command == 'audit-suite':
+            sub.add_argument('--suite', required=True)
+            sub.add_argument('--experiments', nargs='+', required=True)
+            sub.add_argument('--output', required=True, help='New audit JSON; never modifies the candidate suite.')
     args = parser.parse_args(argv)
     try:
         experiment = Experiment(args.name)
@@ -92,10 +99,21 @@ def main(argv=None):
             print(json.dumps(experiment.prune(args.model, args.keep, args.apply, args.plan_id), indent=2))
         elif args.command == "status":
             print(json.dumps(experiment.registry(), indent=2))
+        elif args.command == 'audit-suite':
+            from src.run_artifacts import write_json
+            from src.shared_suite import audit_shared_suite
+            names = sorted({args.name, *args.experiments})
+            output = Path(args.output)
+            if output.exists():
+                raise ValueError('Audit output already exists; choose a new file.')
+            audit = audit_shared_suite(args.suite, [Experiment(name) for name in names])
+            write_json(output, audit)
+            print('Audited shared suite:', output)
         else:
             if args.context is not None and args.context < 1:
                 raise ValueError("Context must be positive.")
-            experiment.evaluate(args.models, args.device, args.context)
+            experiment.evaluate(args.models, args.device, args.context, checkpoint=args.checkpoint,
+                                suite=args.suite, compare_experiments=args.compare_experiments)
     except (OSError, ValueError, KeyError, RuntimeError) as error:
         parser.exit(1, f"Error: {error}\n")
 

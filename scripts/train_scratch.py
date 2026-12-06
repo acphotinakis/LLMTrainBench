@@ -833,6 +833,24 @@ def main() -> None:
         )
 
         tokens_per_step = train_config['t_batch_size'] * train_config['t_context_length'] * grad_accum * world_size
+        from src.validation_checkpoints import ValidationTracker, digest_file
+        validation_protocol = {'method': 'fixed_seed_hdf5_v1', 'seed': 1729,
+                               'sample_sha256': json.loads((Path(train_config['run_dir']) / 'run_config.json').read_text()).get('shared_sample_sha256'),
+                               'dtype': 'float32',
+                               'batches': train_config['t_eval_iters'],
+                               'batch_size': train_config['t_batch_size'],
+                               'context': train_config['t_context_length'], 'world_size': world_size,
+                               'train_path': str(Path(train_config['train_path']).resolve()),
+                               'dev_path': str(Path(train_config['dev_path']).resolve())}
+        if is_main:
+            validation_protocol['dev_hdf5_sha256'] = digest_file(train_config['dev_path'])
+        tracker = ValidationTracker(run.path, validation_protocol) if is_main else None
+
+        def save_best_weights(folder):
+            destination = folder / 'model.pt'
+            atomic_save({'model_state_dict': raw_model.state_dict(), 'config': dict(train_config)}, destination)
+            return destination
+
         last_eval_time = time.perf_counter()
         latest_train_loss = None
         latest_dev_loss = None
@@ -897,6 +915,9 @@ def main() -> None:
                         )
                     latest_train_loss = evaluation_losses['train']
                     latest_dev_loss = evaluation_losses['dev']
+                    if is_main:
+                        tracker.consider(latest_dev_loss, step + 1, save_best_weights, train_config['token_counts'])
+                        run.log({'step': step + 1, 'eval_loss': latest_dev_loss, **train_config['token_counts']})
                     now = time.perf_counter()
                     elapsed_since_eval = now - last_eval_time
                     last_eval_time = now
@@ -941,11 +962,16 @@ def main() -> None:
             profiler.report()
         train_loss = evaluation_losses['train']
         dev_loss = evaluation_losses['dev']
+        selection_loss = dev_loss
+        if args.final_eval_iters != train_config['t_eval_iters']:
+            selection_loss = estimate_loss(raw_model, train_config, train_config['t_eval_iters'],
+                                           rank=rank, world_size=world_size)['dev']
 
         final_step = max(last_completed_step, start_step - 1)
         modified_model_out_path = train_config['t_out_path']
 
         if is_main:
+            tracker.consider(selection_loss, final_step + 1, save_best_weights, train_config['token_counts'])
             save_training_checkpoint(
                 modified_model_out_path,
                 raw_model,
@@ -958,6 +984,8 @@ def main() -> None:
                 is_final=True,
             )
             print(f"Saved model to {modified_model_out_path}")
+            tracker.finish(Path(modified_model_out_path), final_step + 1, selection_loss,
+                           train_config['token_counts'])
             if args.out_path and Path(args.out_path).resolve() != Path(modified_model_out_path).resolve():
                 exported = unique_output_path(args.out_path)
                 export_checkpoint(modified_model_out_path, exported)

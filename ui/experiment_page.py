@@ -154,7 +154,10 @@ def evaluate():
         ready = False
     device = st.selectbox("Device", ["auto", "mps", "cuda", "cpu"])
     context = int(st.number_input("Shared context length", min_value=64, value=512, step=64))
+    checkpoint = st.selectbox('Checkpoint weights', ['final', 'best'])
+    st.caption('Best means the lowest recorded fixed validation loss within each attempt; older runs may have final weights only.')
     args = ["scripts/experiment.py", "evaluate", experiment.name, "--device", device, "--context", str(context)]
+    args += ['--checkpoint', checkpoint]
     if subset:
         args += ["--models", *models]
     job_controls("financial_evaluation", args, "cpu" if device == "cpu" else "gpu", ready)

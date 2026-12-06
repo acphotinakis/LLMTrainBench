@@ -1,78 +1,43 @@
 ---
-name: sqbm-latex-report
-description: Draft, revise, cite, and verify the existing SQBM IEEEtran capstone report using its mapped bibliography and project evidence. Use for report prose, citation, layout, or build work; not to scaffold a new thesis or rerun benchmark experiments.
+name: latex-report
+description: Draft, revise, cite, and verify the llm_flow acmart capstone report in Fine-Tuning-Report/ using LAYOUT.md, projreport.bib, and project evidence. Use for report prose, citation, layout, or build work; not to scaffold a new thesis or rerun training/evaluation experiments.
 metadata:
   upstream: witold-andelie/claude-latex-paper-skill
   upstream-revision: 88e82d660d2201fe4bb2eb27959dbdbf4ff8437c
 ---
 
-# SQBM LaTeX report
+# LLM Flow LaTeX Report
 
-Work on the existing report, preserving its scientific meaning and IEEE format.
-Resolve project paths from the SQBM workspace root, currently
-`/Users/acphotinakis/dev/sqbm/`, not from the installed skill directory.
-The `.opencode/skills/sqbm-latex-report/` copy is canonical; `.agents/skills/`
-is a byte-identical mirror. This skill never expands an agent's permissions.
+Work on the existing report in `Fine-Tuning-Report/`, preserving its `acmart` format, course template structure, and scientific accuracy.
+Resolve project paths from the `llm_flow` workspace root (`/Users/acphotinakis/Documents/Fall2026/MGIS489/project/llm_flow/`), not from the installed skill directory.
 
 ## Required context
 
-Read workspace `AGENTS.md`, then these existing report files before drafting:
+Read workspace `AGENTS.md` and these existing report files before drafting:
 
-- `deliverables/report/AGENTS.md`: formatting, metadata, empirical constraints.
-- `deliverables/report/research-library-index.md`: PDF-to-citation-key mapping.
-- `deliverables/report/research-library.bib`: current entries and stable keys.
-- `deliverables/report/main.tex` and `Makefile`: active sections and build contract.
+- `Fine-Tuning-Report/LAYOUT.md`: project-tailored section breakdown and writing prompts.
+- `Fine-Tuning-Report/projreport.tex`: active `acmart` manuscript, authors, and mapped section comments.
+- `Fine-Tuning-Report/projreport.bib`: current BibTeX entries and citation keys.
 
-Consult only the changed section's raw evidence next; do not load all milestone
-history. Existing authors, title, RIT term/header/footer, sections, and mapped
-keys are already established. Do not ask for them again or scaffold `paper/`,
-`refs.bib`, title/declaration pages, or a different document class.
+Consult only the changed section's raw evidence next (configs, code, docs, or saved results); do not load unrelated files. Existing authors (`Andrew Maust`, `Andrew Photinakis`, `Maggie Birmingham`, `Joe Hess`), RIT affiliation, `acmart` document class, and section structure are already established. Do not scaffold a different document class (`IEEEtran`, `report`, `book`) or a separate `refs.bib`.
 
 ## Task and role
 
-- Implementer: apply the user's authorized report changes inside
-  `deliverables/report/`. Preserve unrelated edits and exact data/keys/math.
-- Reviewer: inspect prose, sources, citations, and layout; return findings,
-  never apply fixes or alter evidence.
-- Verifier: run authorized checks/builds and record results within its active
-  task envelope; route source fixes to the implementer.
-- Orchestrator: delegate; do not author or certify another role's work.
+- **Implementer**: apply authorized report changes inside `Fine-Tuning-Report/`. Preserve unrelated edits, `% LAYOUT.md Mapping:` comments, and exact data/keys/math.
+- **Reviewer**: inspect prose, sources, citations, and layout; return findings without altering evidence.
+- **Verifier**: run authorized checks/builds and record results.
 
-Existing authorization for an edit is sufficient. Ask only for missing material
-that affects meaning or for an actual scope/format change. Do not require a
-fresh per-sentence approval. Do not commit, publish, delete evidence, or run
-new scientific experiments unless requested. If evidence is missing, report the
-limitation rather than inventing a value or substituting a new experiment.
+Existing authorization for an edit is sufficient. Do not commit, publish, delete evidence, or run new training/evaluation experiments unless requested. If measured results are missing, report the limitation or frame around the research question rather than inventing values.
 
 ## Work and verification
 
-1. Inspect the report Git diff, identify the requested section/change, and
-   preserve user edits. Use [evidence-map.md](references/evidence-map.md) for
-   claims, [citations.md](references/citations.md) for citation work,
-   [style.md](references/style.md) for prose, or [latex.md](references/latex.md)
-   for layout/build work. Read only the applicable reference.
-2. Make the authorized change (or return findings in a read-only role). Keep
-   measured results distinct from local contract tests and proposed work.
-   Put unresolved evidence/citation questions in the task/review record, not
-   fabricated BibTeX entries or finished manuscript claims.
-3. From the workspace root, run the installed verifier with Python 3.11+:
+1. Inspect `Fine-Tuning-Report/projreport.tex` and identify the requested section. Use [evidence-map.md](references/evidence-map.md) for claims, [citations.md](references/citations.md) for citation work, [style.md](references/style.md) for prose, or [latex.md](references/latex.md) for layout/build work. Read only the applicable reference.
+2. Make the authorized change. Keep implemented/configured details distinct from measured results and proposed/future work. Put unresolved evidence/citation questions in your notes rather than fabricating BibTeX entries or manuscript claims.
+3. From the workspace root, run the verifier with Python 3.11+ (or `uv run python`):
 
    ```sh
-   standardized-quantum-benchmarks/.venv/bin/python \
-     .opencode/skills/sqbm-latex-report/scripts/verify_paper.py --build
+   uv run python .agents/skills/latex-report/scripts/verify_paper.py --build
    ```
 
-   This invokes the report Makefile. Expected output is
-   `deliverables/report/build/main/main.pdf`. Without `--build`, the verifier
-   checks existing PDF/log freshness. `--source-only` is useful for diagnostics
-   but is not acceptance. See [verification.md](references/verification.md)
-   for failure handling and the scanner's limits.
-4. Inspect changed PDF pages. Return the files changed, actual command/exit
-   result, PDF path, citation/evidence issues, and any uninspected layout.
-   A checker PASS is not scientific validation or visual approval.
-
-Use the existing `wiki/glossary.md` as terminology context. Do not create an
-independent `paper/glossary.md`; changing the shared glossary needs its own
-applicable authorization. For a long session, provide a concise continuation
-note with section, artifacts, checks, and unresolved questions using the host's
-available continuation mechanism; do not assume a `/handoff` command exists.
+   This invokes `latexmk -pdf -interaction=nonstopmode projreport.tex` inside `Fine-Tuning-Report/`. Expected output is `Fine-Tuning-Report/projreport.pdf`. Without `--build`, the verifier checks existing PDF/log freshness. `--source-only` is useful for diagnostics but is not final acceptance. See [verification.md](references/verification.md) for failure handling and scanner limits.
+4. Inspect changed PDF pages. Report the files changed, actual command/exit result, PDF path, citation/evidence issues, and any uninspected layout. A checker PASS is not scientific validation or visual approval.

@@ -192,6 +192,9 @@ class LocalTrainingTests(unittest.TestCase):
             self.assertEqual(metrics["training"]["supervised_targets"], 60)
             self.assertGreater(metrics["training"]["evaluation_input_tokens"], 0)
             self.assertTrue((path / "adapter" / "adapter_model.safetensors").exists())
+            self.assertEqual(json.loads((path / 'checkpoints/checkpoint-2/token_counts.json').read_text())['optimizer_steps'], 2)
+            from src.experiments import Experiment
+            self.assertEqual(Experiment('validation_test', directory=root / 'unused').checkpoint('qwen', {'path': str(path)}).name, 'checkpoint-2')
             import torch
             from safetensors.torch import load_file
 
@@ -216,7 +219,8 @@ class LocalTrainingTests(unittest.TestCase):
                                     set(), "local", 1, 1)
                 suite_path = root / "suite.json"
                 suite_path.write_text(json.dumps(suite))
-                runs, excluded = load_runs({"tiny": path})
+                runs, excluded = load_runs({"tiny": path}, checkpoint='best')
+                self.assertEqual(runs[0]['selected_checkpoint']['choice'], 'best')
                 summary = evaluate_runs(runs, suite_path, root / "evaluation", excluded,
                                         max_length=256, device="cpu")
                 self.assertEqual(len(summary), 2)
@@ -225,6 +229,9 @@ class LocalTrainingTests(unittest.TestCase):
                 paired = json.loads((root / 'evaluation/improvement.json').read_text())
                 self.assertIn('ci95', paired[0]['qa_paired']['acc'])
                 self.assertTrue((root / "evaluation" / "comparison.csv").exists())
+                evidence = json.loads((root / 'evaluation/training_summary.json').read_text())
+                self.assertEqual(evidence['runs'][0]['training_input_tokens'], 96)
+                self.assertLessEqual(evidence['runs'][0]['selected_optimizer_steps'], 3)
 
     def test_scratch_artifacts_resume_and_harness(self):
         import subprocess
@@ -264,7 +271,8 @@ class LocalTrainingTests(unittest.TestCase):
                                 set(), "local", 1, 1)
             suite_path = root / "suite.json"
             suite_path.write_text(json.dumps(suite))
-            runs, excluded = load_runs({"scratch": run})
+            runs, excluded = load_runs({"scratch": run}, checkpoint='best')
+            self.assertTrue(Path(runs[0]['checkpoint_file']).is_file())
             summary = evaluate_runs(runs, suite_path, root / "evaluation", excluded, 512, "cpu")
             self.assertEqual(len(summary), 2)
             from unittest.mock import patch

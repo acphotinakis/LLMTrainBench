@@ -1,4 +1,4 @@
-"""Check the active SQBM IEEEtran manuscript. No writes unless --build is set.
+"""Check the active llm_flow acmart manuscript. No writes unless --build is set.
 
 This static scanner supports literal braced input/include/bibliography commands;
 it is not a TeX interpreter. A successful build and visual inspection remain
@@ -213,7 +213,7 @@ def bib_entries(text: str, filename: str) -> dict[str, dict[str, str]]:
     return entries
 
 
-def check_report(root: Path, entry: str = "main.tex", build: bool = False,
+def check_report(root: Path, entry: str = "projreport.tex", build: bool = False,
                  source_only: bool = False) -> dict:
     root = root.resolve()
     result = {"report": str(root), "entry": entry, "errors": [], "warnings": [],
@@ -229,21 +229,21 @@ def check_report(root: Path, entry: str = "main.tex", build: bool = False,
         text = "\n".join(sources.values())
         main = sources[root / entry]
         cls = re.search(r"\\documentclass(?:\[([^]]*)\])?\s*\{([^}]+)\}", main)
-        if not cls or cls.group(2).strip() != "IEEEtran" or not {"conference", "letterpaper"}.issubset(set(re.split(r"\s*,\s*", (cls.group(1) or "").strip()))):
-            errors.append("Preserve documentclass[conference, letterpaper]{IEEEtran}")
+        if not cls or cls.group(2).strip() != "acmart":
+            errors.append("Preserve documentclass[sigconf]{acmart}")
         for match in re.finditer(r"\\usepackage(?:\[[^]]*\])?\s*\{([^}]+)\}", text):
             forbidden = {"geometry", "titlesec", "biblatex"} & set(re.split(r"\s*,\s*", match.group(1)))
             if forbidden:
                 errors.append("Incompatible packages: " + ", ".join(sorted(forbidden)))
         if re.search(r"\\chapter\*?\b", text):
-            errors.append("Use the existing IEEEtran sections, not chapter-based scaffolding")
+            errors.append("Use the existing acmart sections, not chapter-based scaffolding")
         if not re.search(r"\\begin\{document\}", main) or not re.search(r"\\end\{document\}", main):
             errors.append("Entry must contain begin{document} and end{document}")
-        if not re.search(r"\\bibliographystyle\s*\{IEEEtran\}", text):
-            errors.append("Preserve bibliographystyle{IEEEtran}")
+        if not re.search(r"\\bibliographystyle\s*\{ACM-Reference-Format\}", text):
+            errors.append("Preserve bibliographystyle{ACM-Reference-Format}")
         declared = [name.strip() for m in re.finditer(r"\\bibliography\s*\{([^}]+)\}", text) for name in m.group(1).split(",")]
-        if declared != ["IEEEabrv", "research-library"]:
-            errors.append("Load bibliography{IEEEabrv,research-library} in that order")
+        if declared != ["projreport"]:
+            errors.append("Load bibliography{projreport}")
         entries: dict[str, dict[str, str]] = {}
         bib_files = []
         for name in declared:
@@ -286,7 +286,7 @@ def check_report(root: Path, entry: str = "main.tex", build: bool = False,
         if errors:
             return result
         if build:
-            proc = subprocess.run(["make", "-C", str(root), f"FILE={entry}"], capture_output=True, text=True)
+            proc = subprocess.run(["latexmk", "-pdf", "-interaction=nonstopmode", entry], cwd=str(root), capture_output=True, text=True)
             result["build_exit_code"] = proc.returncode
             result["build_output"] = (proc.stdout + proc.stderr)[-12000:]
             if proc.returncode:
@@ -297,7 +297,7 @@ def check_report(root: Path, entry: str = "main.tex", build: bool = False,
             result["build"] = "not requested (source-only; not report acceptance)"
             return result
         stem = Path(entry).stem
-        output = root / "build" / stem
+        output = root
         pdf, log = output / f"{stem}.pdf", output / f"{stem}.log"
         result["pdf"] = str(pdf)
         if not pdf.is_file() or not log.is_file():
@@ -306,13 +306,14 @@ def check_report(root: Path, entry: str = "main.tex", build: bool = False,
         with pdf.open("rb") as stream:
             if stream.read(5) != b"%PDF-":
                 errors.append("Output is not a PDF")
-        inputs = list(sources) + bib_files + [p for p in (root / "IEEEtran.cls", root / "IEEEtran.bst", root / "Makefile") if p.is_file()]
+        generated_names = {f"{stem}.{ext}" for ext in ("pdf", "log", "blg", "bbl", "fls", "aux", "out", "toc", "fdb_latexmk", "synctex.gz")}
+        inputs = list(sources) + bib_files + [p for p in (root / "acmart.cls", root / "ACM-Reference-Format.bst") if p.is_file()]
         recorder = output / f"{stem}.fls"
         if recorder.is_file():
             for line in recorder.read_text(encoding="utf-8", errors="replace").splitlines():
                 if line.startswith("INPUT "):
                     dependency = (root / line[6:]).resolve()
-                    if dependency.is_file() and dependency.is_relative_to(root) and not dependency.is_relative_to(output):
+                    if dependency.is_file() and dependency.is_relative_to(root) and dependency.name not in generated_names:
                         inputs.append(dependency)
         newest = max(p.stat().st_mtime_ns for p in inputs)
         if min(pdf.stat().st_mtime_ns, log.stat().st_mtime_ns) < newest:
@@ -340,17 +341,17 @@ def check_report(root: Path, entry: str = "main.tex", build: bool = False,
 
 def default_root() -> Path:
     for parent in Path(__file__).resolve().parents:
-        if (parent / "deliverables/report/AGENTS.md").is_file():
-            return parent / "deliverables/report"
-    raise InvalidSource("Cannot find SQBM workspace; provide report_dir explicitly")
+        if (parent / "Fine-Tuning-Report/projreport.tex").is_file():
+            return parent / "Fine-Tuning-Report"
+    raise InvalidSource("Cannot find Fine-Tuning-Report/projreport.tex; provide report_dir explicitly")
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report_dir", nargs="?", type=Path)
-    parser.add_argument("--entry", default="main.tex")
+    parser.add_argument("--entry", default="projreport.tex")
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--build", action="store_true", help="Run the existing Makefile and check generated artifacts")
+    group.add_argument("--build", action="store_true", help="Run latexmk and check generated artifacts")
     group.add_argument("--source-only", action="store_true", help="Check source structure only; not report acceptance")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
