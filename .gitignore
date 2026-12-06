@@ -244,3 +244,5 @@ pyproject.toml
 
 # Named experiment data, model attempts, and evaluation snapshots
 /experiments/
+
+!experiments/*/evaluations/**
