@@ -1,0 +1,207 @@
+[
+  {
+    "model": "qwen05b",
+    "protocol_id": "financial_amount_v2",
+    "qa_paired": {
+      "acc": {
+        "change": -0.008,
+        "ci95": [
+          -0.028,
+          0.012
+        ],
+        "improved": 10,
+        "regressed": 14,
+        "unchanged_correct": 428,
+        "unchanged_wrong": 48
+      },
+      "normalized_amount_accuracy": {
+        "change": -0.01,
+        "ci95": [
+          -0.03,
+          0.01
+        ],
+        "improved": 9,
+        "regressed": 14,
+        "unchanged_correct": 429,
+        "unchanged_wrong": 48
+      },
+      "format_compliance": {
+        "change": 0.016,
+        "ci95": [
+          0.006,
+          0.028
+        ],
+        "improved": 8,
+        "regressed": 0,
+        "unchanged_correct": 473,
+        "unchanged_wrong": 19
+      }
+    },
+    "qa_accuracy_change": -0.008000000000000007,
+    "bits_per_byte_change": -0.03013059587944711
+  },
+  {
+    "model": "qwen",
+    "protocol_id": "financial_amount_v2",
+    "qa_paired": {
+      "acc": {
+        "change": -0.018,
+        "ci95": [
+          -0.042,
+          0.004
+        ],
+        "improved": 13,
+        "regressed": 22,
+        "unchanged_correct": 71,
+        "unchanged_wrong": 394
+      },
+      "normalized_amount_accuracy": {
+        "change": -0.094,
+        "ci95": [
+          -0.126,
+          -0.062
+        ],
+        "improved": 12,
+        "regressed": 59,
+        "unchanged_correct": 380,
+        "unchanged_wrong": 49
+      },
+      "format_compliance": {
+        "change": -0.016,
+        "ci95": [
+          -0.04,
+          0.008
+        ],
+        "improved": 14,
+        "regressed": 22,
+        "unchanged_correct": 71,
+        "unchanged_wrong": 393
+      }
+    },
+    "qa_accuracy_change": -0.017999999999999988,
+    "bits_per_byte_change": -0.013186153462926953
+  },
+  {
+    "model": "pythia",
+    "protocol_id": "financial_amount_v2",
+    "qa_paired": {
+      "acc": {
+        "change": -0.158,
+        "ci95": [
+          -0.192,
+          -0.126
+        ],
+        "improved": 0,
+        "regressed": 79,
+        "unchanged_correct": 0,
+        "unchanged_wrong": 421
+      },
+      "normalized_amount_accuracy": {
+        "change": -0.244,
+        "ci95": [
+          -0.282,
+          -0.206
+        ],
+        "improved": 1,
+        "regressed": 123,
+        "unchanged_correct": 17,
+        "unchanged_wrong": 359
+      },
+      "format_compliance": {
+        "change": -0.278,
+        "ci95": [
+          -0.318,
+          -0.24
+        ],
+        "improved": 0,
+        "regressed": 139,
+        "unchanged_correct": 0,
+        "unchanged_wrong": 361
+      }
+    },
+    "qa_accuracy_change": -0.158,
+    "bits_per_byte_change": 0.03070599697336518
+  },
+  {
+    "model": "smollm2",
+    "protocol_id": "financial_amount_v2",
+    "qa_paired": {
+      "acc": {
+        "change": -0.044,
+        "ci95": [
+          -0.068,
+          -0.02
+        ],
+        "improved": 8,
+        "regressed": 30,
+        "unchanged_correct": 362,
+        "unchanged_wrong": 100
+      },
+      "normalized_amount_accuracy": {
+        "change": -0.044,
+        "ci95": [
+          -0.068,
+          -0.02
+        ],
+        "improved": 8,
+        "regressed": 30,
+        "unchanged_correct": 362,
+        "unchanged_wrong": 100
+      },
+      "format_compliance": {
+        "change": -0.01,
+        "ci95": [
+          -0.024,
+          0.004
+        ],
+        "improved": 4,
+        "regressed": 9,
+        "unchanged_correct": 470,
+        "unchanged_wrong": 17
+      }
+    },
+    "qa_accuracy_change": -0.04400000000000004,
+    "bits_per_byte_change": -0.018445451250332257
+  },
+  {
+    "model": "scratch",
+    "protocol_id": "financial_amount_v2",
+    "qa_paired": {
+      "acc": {
+        "change": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "improved": 0,
+        "regressed": 0,
+        "unchanged_correct": 0,
+        "unchanged_wrong": 500
+      },
+      "normalized_amount_accuracy": {
+        "change": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "improved": 0,
+        "regressed": 0,
+        "unchanged_correct": 0,
+        "unchanged_wrong": 500
+      },
+      "format_compliance": {
+        "change": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "improved": 0,
+        "regressed": 0,
+        "unchanged_correct": 0,
+        "unchanged_wrong": 500
+      }
+    },
+    "qa_accuracy_change": 0.0,
+    "bits_per_byte_change": -0.8623267768558933
+  }
+]

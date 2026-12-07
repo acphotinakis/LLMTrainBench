@@ -1,0 +1,27 @@
+[
+  {
+    "model": "qwen05b",
+    "qa_accuracy_change": 0.0,
+    "bits_per_byte_change": -0.027919325304158193
+  },
+  {
+    "model": "qwen",
+    "qa_accuracy_change": -0.010000000000000009,
+    "bits_per_byte_change": -0.011680756104460288
+  },
+  {
+    "model": "pythia",
+    "qa_accuracy_change": -0.12,
+    "bits_per_byte_change": 0.026401347373895545
+  },
+  {
+    "model": "smollm2",
+    "qa_accuracy_change": -0.010000000000000009,
+    "bits_per_byte_change": -0.01979500566806791
+  },
+  {
+    "model": "scratch",
+    "qa_accuracy_change": 0.0,
+    "bits_per_byte_change": -0.8769276001219617
+  }
+]
