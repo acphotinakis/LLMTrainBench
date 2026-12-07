@@ -1,0 +1,6 @@
+{
+  "training_input_tokens": 66908160,
+  "supervised_targets": 66842820,
+  "evaluation_input_tokens": 2867200,
+  "optimizer_steps": 3267
+}

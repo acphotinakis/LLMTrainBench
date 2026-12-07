@@ -1,0 +1,24 @@
+{
+  "train": {
+    "tokens": 1126824,
+    "path": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_medium_v1/data/hdf5/train.h5"
+  },
+  "eval": {
+    "tokens": 59739,
+    "path": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_medium_v1/data/hdf5/val.h5"
+  },
+  "tokenizer": {
+    "type": "tiktoken",
+    "name": "r50k_base"
+  },
+  "sampling": {
+    "scanned": 33490,
+    "excluded": 0,
+    "duplicates": 0,
+    "invalid_or_short": 3490,
+    "character_capped": 0,
+    "source_labels": {
+      "10k": 30000
+    }
+  }
+}

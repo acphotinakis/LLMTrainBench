@@ -119,10 +119,28 @@ logs/
 llm_flow_evaluation/
 pyproject.toml
 
-# Named experiments: allow aggregate reports only, not data or model artifacts.
+# Named experiments: allow aggregate reports, configs, and lightweight run logs, not data or model weights.
 /experiments/*
 !/experiments/*/
 /experiments/*/*
+!/experiments/*/experiment.json
+!/experiments/*/data_config.json
+!/experiments/*/suite_config.json
+!/experiments/*/prepared.json
+!/experiments/*/registry.json
+!/experiments/*/attempt_configs/
+!/experiments/*/attempt_configs/**
+!/experiments/*/runs/
+/experiments/*/runs/*
+!/experiments/*/runs/*/
+/experiments/*/runs/*/*
+!/experiments/*/runs/*/*/
+/experiments/*/runs/*/*/*
+!/experiments/*/runs/*/*/trainer_log.json
+!/experiments/*/runs/*/*/metrics.json
+!/experiments/*/runs/*/*/token_counts.json
+!/experiments/*/runs/*/*/run_config.json
+!/experiments/*/runs/*/*/data_stats.json
 !/experiments/*/evaluations/
 /experiments/*/evaluations/*
 !/experiments/*/evaluations/eval_*/

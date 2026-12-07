@@ -1,0 +1,29 @@
+{
+  "sampling": {
+    "scanned": 324591,
+    "excluded": 0,
+    "duplicates": 2,
+    "invalid_or_short": 24589,
+    "character_capped": 9,
+    "source_labels": {
+      "10k": 200341,
+      "bloomberg_financial_news": 99659
+    }
+  },
+  "train": {
+    "tokens": 63964200,
+    "blocks": 62465,
+    "packed_tokens": 63964160,
+    "tail_tokens_dropped": 40,
+    "documents": 285000
+  },
+  "eval": {
+    "tokens": 3439443,
+    "blocks": 3358,
+    "packed_tokens": 3438592,
+    "tail_tokens_dropped": 851,
+    "documents": 15000
+  },
+  "eval_blocks_used": 64,
+  "text_field": "source"
+}

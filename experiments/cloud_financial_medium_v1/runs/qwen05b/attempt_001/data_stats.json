@@ -1,0 +1,28 @@
+{
+  "sampling": {
+    "scanned": 33490,
+    "excluded": 0,
+    "duplicates": 0,
+    "invalid_or_short": 3490,
+    "character_capped": 0,
+    "source_labels": {
+      "10k": 30000
+    }
+  },
+  "train": {
+    "tokens": 1190787,
+    "blocks": 1162,
+    "packed_tokens": 1189888,
+    "tail_tokens_dropped": 899,
+    "documents": 28500
+  },
+  "eval": {
+    "tokens": 63495,
+    "blocks": 62,
+    "packed_tokens": 63488,
+    "tail_tokens_dropped": 7,
+    "documents": 1500
+  },
+  "eval_blocks_used": 62,
+  "text_field": "source"
+}

@@ -1,0 +1,11 @@
+{
+  "parquet_dir": "/home/stu5/s0/acp7795/Documents/llm_flow/data/financial-english-source-corpus/raw",
+  "sample": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_medium_v1/data/sample.json",
+  "sample_docs": 30000,
+  "max_scanned_rows": 300000,
+  "shuffle_buffer": 10000,
+  "eval_fraction": 0.05,
+  "seed": 42,
+  "hdf5_dir": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_medium_v1/data/hdf5",
+  "evaluation_root": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_medium_v1/holdouts"
+}

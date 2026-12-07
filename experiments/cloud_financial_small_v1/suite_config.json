@@ -1,0 +1,8 @@
+{
+  "bootstrap": true,
+  "parquet_dir": "/home/stu5/s0/acp7795/Documents/llm_flow/data/financial-english-source-corpus/raw",
+  "output_dir": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_small_v1/suite",
+  "documents": 20,
+  "questions": 20,
+  "scan_rows": 100000
+}

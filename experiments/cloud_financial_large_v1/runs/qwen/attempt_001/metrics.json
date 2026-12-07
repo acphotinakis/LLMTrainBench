@@ -1,0 +1,34 @@
+{
+  "baseline": {
+    "baseline_loss": 2.439502716064453,
+    "baseline_model_preparation_time": 0.0463,
+    "baseline_runtime": 12.4371,
+    "baseline_samples_per_second": 5.146,
+    "baseline_steps_per_second": 0.322,
+    "epoch": 0,
+    "baseline_perplexity": 11.467336802298101
+  },
+  "adapted": {
+    "eval_loss": 2.176975727081299,
+    "eval_model_preparation_time": 0.0463,
+    "eval_runtime": 11.8169,
+    "eval_samples_per_second": 5.416,
+    "eval_steps_per_second": 0.338,
+    "epoch": 1.0,
+    "eval_perplexity": 8.81959302868162
+  },
+  "loss_change": -0.2625269889831543,
+  "training": {
+    "train_runtime": 27407.7089,
+    "train_samples_per_second": 2.279,
+    "train_steps_per_second": 0.114,
+    "total_flos": 5.171862220497224e+17,
+    "train_loss": 2.252900567463815,
+    "epoch": 1.0,
+    "training_input_tokens": 63979520,
+    "supervised_targets": 63917040,
+    "evaluation_input_tokens": 2785280,
+    "optimizer_steps": 3124,
+    "wall_seconds": 27408.37591510825
+  }
+}

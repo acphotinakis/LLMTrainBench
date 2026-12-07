@@ -1,0 +1,7 @@
+{
+  "training_input_tokens": 40960000,
+  "supervised_targets": 40960000,
+  "evaluation_input_tokens": 19660800,
+  "optimizer_steps": 1000,
+  "training_seconds": 819.0232729385607
+}

@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "runs": {
+    "qwen05b": {
+      "attempt_001": {
+        "status": "complete",
+        "path": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_large_v1/runs/qwen05b/attempt_001",
+        "created": "20261206_030856_754148",
+        "config_path": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_large_v1/attempt_configs/qwen05b/attempt_001.json",
+        "nproc": 10,
+        "finished": "20261206_060448_279533",
+        "error": null
+      }
+    },
+    "qwen": {
+      "attempt_001": {
+        "status": "complete",
+        "path": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_large_v1/runs/qwen/attempt_001",
+        "created": "20261206_060503_329765",
+        "config_path": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_large_v1/attempt_configs/qwen/attempt_001.json",
+        "nproc": 10,
+        "finished": "20261206_134808_598110",
+        "error": null
+      }
+    },
+    "pythia": {
+      "attempt_001": {
+        "status": "complete",
+        "path": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_large_v1/runs/pythia/attempt_001",
+        "created": "20261206_134823_756461",
+        "config_path": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_large_v1/attempt_configs/pythia/attempt_001.json",
+        "nproc": 10,
+        "finished": "20261206_161116_005249",
+        "error": null
+      }
+    },
+    "smollm2": {
+      "attempt_001": {
+        "status": "complete",
+        "path": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_large_v1/runs/smollm2/attempt_001",
+        "created": "20261206_161132_026926",
+        "config_path": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_large_v1/attempt_configs/smollm2/attempt_001.json",
+        "nproc": 10,
+        "finished": "20261206_192153_297866",
+        "error": null
+      }
+    },
+    "scratch": {
+      "attempt_001": {
+        "status": "failed",
+        "path": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_large_v1/runs/scratch/attempt_001",
+        "created": "20261206_175729_909874",
+        "config_path": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_large_v1/attempt_configs/scratch/attempt_001.json",
+        "nproc": 10,
+        "finished": "20261206_180943_544082",
+        "error": "No complete checkpoint; a fresh attempt will be created."
+      },
+      "attempt_002": {
+        "status": "complete",
+        "path": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_large_v1/runs/scratch/attempt_002",
+        "created": "20261206_180943_597031",
+        "config_path": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_large_v1/attempt_configs/scratch/attempt_002.json",
+        "nproc": 10,
+        "finished": "20261206_182709_072366",
+        "error": null
+      }
+    }
+  },
+  "selected_runs": {
+    "qwen05b": "attempt_001",
+    "qwen": "attempt_001",
+    "pythia": "attempt_001",
+    "scratch": "attempt_002",
+    "smollm2": "attempt_001"
+  },
+  "selection_reasons": {
+    "qwen05b": {
+      "method": "first_success",
+      "attempt": "attempt_001",
+      "selected": "20261206_060448_279633"
+    },
+    "qwen": {
+      "method": "first_success",
+      "attempt": "attempt_001",
+      "selected": "20261206_134808_598191"
+    },
+    "pythia": {
+      "method": "first_success",
+      "attempt": "attempt_001",
+      "selected": "20261206_161116_005361"
+    },
+    "scratch": {
+      "method": "first_success",
+      "attempt": "attempt_002",
+      "selected": "20261206_182709_072474"
+    },
+    "smollm2": {
+      "method": "first_success",
+      "attempt": "attempt_001",
+      "selected": "20261206_192153_297946"
+    }
+  }
+}

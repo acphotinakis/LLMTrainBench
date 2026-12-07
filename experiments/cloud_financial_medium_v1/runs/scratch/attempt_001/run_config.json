@@ -1,0 +1,43 @@
+{
+  "kind": "scratch",
+  "backend": "custom_pytorch",
+  "config": {
+    "vocab_size": 50304,
+    "context_length": 512,
+    "n_embed": 128,
+    "n_head": 8,
+    "n_blocks": 1,
+    "train_path": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_medium_v1/data/hdf5/train.h5",
+    "dev_path": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_medium_v1/data/hdf5/val.h5",
+    "t_batch_size": 8,
+    "t_context_length": 512,
+    "t_train_steps": 1000,
+    "t_eval_steps": 100,
+    "t_eval_iters": 20,
+    "t_lr_decay_step": 800,
+    "t_lr": 0.0005,
+    "t_lr_decayed": 5e-05,
+    "t_out_path": "models/13m.pt",
+    "t_checkpoint_steps": 0,
+    "t_keep_last_checkpoints": 3,
+    "t_checkpoint_dir": null,
+    "use_amp": false,
+    "amp_dtype": "bf16",
+    "use_gradient_checkpointing": false,
+    "grad_accum_steps": 1,
+    "report_memory_budget": false,
+    "device": "cuda:0",
+    "arch": "modern",
+    "sample_prompt": "",
+    "tokenizer": {
+      "type": "tiktoken",
+      "name": "r50k_base"
+    },
+    "world_size": 10
+  },
+  "provenance": "document_hashes",
+  "shared_sample_sha256": "c2cd3b3fcd6a2b81d6cdedefc7fceba55359fa344cba3eb451886bd4ba9a27c3",
+  "DATASET_ID": "/home/stu5/s0/acp7795/Documents/llm_flow/data/financial-english-source-corpus/raw",
+  "dataset_sha": "871d9e283bc6d59fd08a38a74ed168bf22469d8fe695b226062f61541169a545",
+  "run_dir": "/home/stu5/s0/acp7795/Documents/llm_flow/experiments/cloud_financial_medium_v1/runs/scratch/attempt_001"
+}

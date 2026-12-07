@@ -1,0 +1,39 @@
+{
+  "baseline": {
+    "kind": "random_initialization",
+    "train_loss": 10.912903809547425,
+    "eval_loss": 10.911862897872926
+  },
+  "adapted": {
+    "train_loss": 3.47455074429512,
+    "eval_loss": 3.514697424173355,
+    "eval_perplexity": 33.605758095392474
+  },
+  "loss_change": -7.3971654736995704,
+  "training": {
+    "training_input_tokens": 40960000,
+    "supervised_targets": 40960000,
+    "evaluation_input_tokens": 19660800,
+    "optimizer_steps": 1000,
+    "training_seconds": 819.0232729385607,
+    "run_wall_seconds": 998.2202371889725
+  },
+  "validation_protocol": {
+    "method": "fixed_seed_hdf5_v1",
+    "seed": 1729,
+    "batches": 20,
+    "batch_size": 8,
+    "context": 512,
+    "world_size": 10,
+    "dtype": "float32",
+    "model_dimensions": {
+      "arch": "modern",
+      "n_embed": 512,
+      "n_head": 8,
+      "n_blocks": 8,
+      "context_length": 512,
+      "vocab_size": 50304
+    },
+    "device": "cuda"
+  }
+}
