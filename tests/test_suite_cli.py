@@ -52,6 +52,25 @@ class SuiteCliTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 freeze_suite((), set(), "revision", destination, 1, 1)
 
+    def test_sources_flag_filters_bootstrap_suite(self):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        with tempfile.TemporaryDirectory() as tmp:
+            raw = Path(tmp) / "raw"
+            raw.mkdir()
+            general = "A charity built a community garden for $12 million over three summers. " * 2
+            filing = "The registrant reported $45 million of operating income for the fiscal year. " * 2
+            pq.write_table(pa.Table.from_pylist([{"source": general, "dataset": "high_quality_english_sentences"},
+                                                 {"source": filing, "dataset": "10k"}]), raw / "part.parquet")
+            destination = Path(tmp) / "suite"
+            main(["--bootstrap", "--parquet-dir", str(raw), "--output-dir", str(destination),
+                  "--documents", "1", "--questions", "1", "--sources", "10k"])
+            suite = json.loads((destination / "suite.json").read_text())
+            self.assertEqual([doc["source_label"] for doc in suite["documents"]], ["10k"])
+            with self.assertRaises(ValueError):
+                freeze_suite((), set(), suite["dataset_sha"], destination, 1, 1)
+
     def test_insufficient_unseen_data_leaves_no_suite(self):
         with tempfile.TemporaryDirectory() as tmp:
             destination = Path(tmp) / "pilot"
