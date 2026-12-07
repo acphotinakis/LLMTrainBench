@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "suite_sha256": "1833f3c1d870918df1e8aaadffe4bd25f3b87188c799f3d3ac0e642a32d3bb5c",
+  "protocol_id": "financial_amount_v2",
+  "participants": [
+    {
+      "experiment": "cloud_financial_small_v1",
+      "sample_sha256": "452a142f4468145dab818a3e60d1bf3c130ccd9a10c3dbf622fece5d160f6325",
+      "manifest_sha256": {
+        "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_small_v1/runs/qwen05b/attempt_001/split_manifest.json": "299ddb073afc961e4f024a1d60e0098d208ed5580623ce378f9ca197bc160380",
+        "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_small_v1/runs/qwen05b/attempt_002/split_manifest.json": "299ddb073afc961e4f024a1d60e0098d208ed5580623ce378f9ca197bc160380",
+        "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_small_v1/runs/qwen/attempt_001/split_manifest.json": "299ddb073afc961e4f024a1d60e0098d208ed5580623ce378f9ca197bc160380",
+        "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_small_v1/runs/pythia/attempt_001/split_manifest.json": "299ddb073afc961e4f024a1d60e0098d208ed5580623ce378f9ca197bc160380",
+        "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_small_v1/runs/smollm2/attempt_001/split_manifest.json": "299ddb073afc961e4f024a1d60e0098d208ed5580623ce378f9ca197bc160380",
+        "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_small_v1/runs/scratch/attempt_001/split_manifest.json": "299ddb073afc961e4f024a1d60e0098d208ed5580623ce378f9ca197bc160380"
+      }
+    },
+    {
+      "experiment": "cloud_financial_medium_v1",
+      "sample_sha256": "c2cd3b3fcd6a2b81d6cdedefc7fceba55359fa344cba3eb451886bd4ba9a27c3",
+      "manifest_sha256": {
+        "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_medium_v1/runs/qwen05b/attempt_001/split_manifest.json": "81a3bc5bb03459f8da47b12e9c653968ffa80cea25b22562d0bb68bf2065a1c4",
+        "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_medium_v1/runs/qwen/attempt_001/split_manifest.json": "81a3bc5bb03459f8da47b12e9c653968ffa80cea25b22562d0bb68bf2065a1c4",
+        "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_medium_v1/runs/pythia/attempt_001/split_manifest.json": "81a3bc5bb03459f8da47b12e9c653968ffa80cea25b22562d0bb68bf2065a1c4",
+        "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_medium_v1/runs/smollm2/attempt_001/split_manifest.json": "81a3bc5bb03459f8da47b12e9c653968ffa80cea25b22562d0bb68bf2065a1c4",
+        "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_medium_v1/runs/scratch/attempt_001/split_manifest.json": "81a3bc5bb03459f8da47b12e9c653968ffa80cea25b22562d0bb68bf2065a1c4"
+      }
+    },
+    {
+      "experiment": "cloud_financial_large_v1",
+      "sample_sha256": "72857ce0c4b365faaf495bfcc53fe9616380e0dd80076c88d96a9cbf1ea39c50",
+      "manifest_sha256": {
+        "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_large_v1/runs/qwen05b/attempt_001/split_manifest.json": "550a02fafe6c5af9be10c39147673e0b0f7be23b787a66765e14b84440171cf8",
+        "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_large_v1/runs/qwen/attempt_001/split_manifest.json": "550a02fafe6c5af9be10c39147673e0b0f7be23b787a66765e14b84440171cf8",
+        "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_large_v1/runs/pythia/attempt_001/split_manifest.json": "550a02fafe6c5af9be10c39147673e0b0f7be23b787a66765e14b84440171cf8",
+        "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_large_v1/runs/smollm2/attempt_001/split_manifest.json": "550a02fafe6c5af9be10c39147673e0b0f7be23b787a66765e14b84440171cf8",
+        "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_large_v1/runs/scratch/attempt_001/split_manifest.json": "550a02fafe6c5af9be10c39147673e0b0f7be23b787a66765e14b84440171cf8",
+        "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_large_v1/runs/scratch/attempt_002/split_manifest.json": "550a02fafe6c5af9be10c39147673e0b0f7be23b787a66765e14b84440171cf8"
+      }
+    }
+  ],
+  "excluded_document_count": 300000,
+  "excluded_hashes_sha256": "2e666092684484f874c0605e3692fab88c2edeb45a1cb5a777b365fe66a592d9",
+  "scope": "Exact document hashes across every listed sample and saved training/validation split; no near-duplicate guarantee."
+}
