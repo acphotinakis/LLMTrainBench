@@ -286,6 +286,23 @@ include `training_summary.json` with measured exposure, validation results, curv
 checkpoint selection, and explicit missing fields for portable dashboards. See
 the [shared-suite workflow](docs/FINANCIAL_EVALUATION.md#common-suite-across-training-sizes).
 
+### Generate text from saved weights
+
+To generate text directly from saved weights (on the machine holding them):
+
+```bash
+uv run python scripts/generate_text.py \
+  --experiment cloud_financial_large_v1 --family scratch \
+  --device auto --prompt "The company reported operating cash flow of" \
+  --max-new-tokens 128
+```
+
+The same CLI supports `--family qwen05b|qwen|pythia|smollm2`, explicit
+`--model PATH_OR_HF_ID`, `--checkpoint best|final`, and `--attempt attempt_002`.
+Multiple GPUs can process different prompts (`--gpus N --prompts-file FILE`) or
+shard Hugging Face weights (`--gpus N --parallel model`). Scratch uses replicas,
+not weight sharding. See [generation commands](docs/LOCAL_TRAINING.md#generate-text).
+
 ## 6. Open the UI
 
 ```bash

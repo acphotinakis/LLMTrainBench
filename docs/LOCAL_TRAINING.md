@@ -14,6 +14,77 @@ The [README](../README.md) is the ordered command reference. New work uses named
 experiments through `scripts/experiment.py`; direct trainer scripts remain
 available for older runs and advanced flags.
 
+## Generate text
+
+`scripts/generate_text.py` loads project scratch checkpoints, PEFT/LoRA adapters,
+local Hugging Face causal LMs, or Hub model IDs. Weights must be present on the
+machine running inference; evaluation reports alone do not contain them. Hub
+IDs may download weights. No evaluation dependencies are required for direct
+`--model` inference. Standard pretrained model loading does not enable remote code.
+
+```bash
+# Selected scratch attempt; use --attempt attempt_002 to choose explicitly.
+CUDA_VISIBLE_DEVICES=0 uv run python scripts/generate_text.py \
+  --experiment cloud_financial_large_v1 --family scratch --device cuda \
+  --prompt "The company reported operating cash flow of" --max-new-tokens 128
+
+# Same loader for any completed pretrained-model attempt:
+uv run python scripts/generate_text.py \
+  --experiment cloud_financial_large_v1 --family qwen05b --device auto \
+  --prompt "Revenue increased because" --max-new-tokens 128
+
+# A checkpoint file, adapter directory, or HF ID can be passed directly:
+uv run python scripts/generate_text.py \
+  --model experiments/cloud_financial_large_v1/runs/scratch/attempt_002/model/model.pt \
+  --device auto --prompt "The company reported" --temperature 0.8 --top-p 0.9
+```
+
+Use `--device mps` on Apple Silicon, `cpu` for CPU, or `auto` to choose CUDA,
+then MPS, then CPU. Default decoding is greedy (`--temperature 0`); a positive
+temperature enables sampling. `--checkpoint best` requires a run directory with
+recorded validation-best evidence; `final` is the default. Raw continuation is
+the default. `--chat` requires an HF tokenizer with a chat template.
+
+**Multi-GPU replicas** split independent prompts across GPUs, with one whole
+model per GPU. Create `prompts.jsonl` containing at least one prompt per GPU:
+
+```json
+{"prompt": "The company reported operating cash flow of"}
+{"prompt": "Revenue increased during the quarter because"}
+```
+
+```bash
+uv run python scripts/generate_text.py \
+  --experiment cloud_financial_large_v1 --family scratch --device cuda \
+  --gpus 2 --prompts-file prompts.jsonl --max-new-tokens 128 \
+  --output exports/scratch_generations.jsonl
+```
+
+For ten GPUs, use `--gpus 10` and at least ten prompts. Launch this script
+directly, **not through torchrun**. Workers use no DDP/NCCL collectives; results
+are combined in original prompt order only after all workers succeed. Each
+prompt's seed is the configured seed plus its original index.
+
+**HF model sharding** spreads one model's layers across visible GPUs using
+Accelerate's balanced device map. It is for memory capacity, not a guaranteed
+speedup for one response. Small models may not use every GPU. The actual map is
+printed and recorded; scratch weight sharding is unsupported.
+
+```bash
+uv run python scripts/generate_text.py \
+  --experiment cloud_financial_large_v1 --family qwen --device cuda \
+  --gpus 2 --parallel model --dtype float16 \
+  --prompt "The company reported" --max-new-tokens 128
+```
+
+Output JSONL records include original prompt, completion, selected source,
+device/dtype, sampling settings, sampled token count, and synchronized latency.
+Token counts include EOS/stop tokens even when those markers are omitted from
+text. Existing output files are never overwritten. Overlong prompts fail unless
+`--truncate-prompt` is supplied. Scratch continuations roll their context window;
+HF prompts plus answer budget must fit the model's context. Multi-GPU execution
+requires free NVIDIA GPUs and CUDA; CPU/MPS support one device per invocation.
+
 ## Named experiments
 
 ```bash
