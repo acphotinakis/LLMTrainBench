@@ -132,5 +132,23 @@ pyproject.toml
 !/experiments/*/evaluations/eval_*/results/comparison.json
 !/experiments/*/evaluations/eval_*/results/comparison.csv
 
+# Review metadata for private paths before publishing to a public repository.
+!/experiments/*/evaluations/eval_*/status.json
+!/experiments/*/evaluations/eval_*/freeze.json
+!/experiments/*/evaluations/eval_*/selection.json
+!/experiments/*/evaluations/eval_*/shared_suite_audit.json
+!/experiments/*/evaluations/eval_*/results/improvement.json
+!/experiments/*/evaluations/eval_*/results/evaluation_config.json
+!/experiments/*/evaluations/eval_*/results/training_summary.json
+!/experiments/*/evaluations/eval_*/results/requirements_freeze.txt
+
+# Per-model aggregate diagnostics only; samples and harness dumps contain text.
+!/experiments/*/evaluations/eval_*/results/*/
+/experiments/*/evaluations/eval_*/results/*/*
+!/experiments/*/evaluations/eval_*/results/*/qa_analysis.json
+
+# Full sharing bundles stay out of Git.
+/exports/
+
 
 Fine-Tuning-Report/
