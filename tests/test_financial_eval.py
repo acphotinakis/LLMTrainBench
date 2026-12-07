@@ -110,6 +110,17 @@ class FinancialEvaluationTests(unittest.TestCase):
         self.assertEqual([doc["id"] for doc in suite["documents"]],
                          ["financial_0000", "financial_0001", "financial_0002"])
 
+    @unittest.skipUnless(__import__("importlib").util.find_spec("torch"), "requires torch")
+    def test_evaluation_dtype_override(self):
+        import torch
+
+        from src.financial_eval import resolve_eval_dtype
+
+        self.assertIs(resolve_eval_dtype("auto", torch.bfloat16), torch.bfloat16)
+        self.assertIs(resolve_eval_dtype("float32", torch.bfloat16), torch.float32)
+        with self.assertRaises(ValueError):
+            resolve_eval_dtype("float16", torch.float32)
+
     def test_run_loader_requires_manifest_and_saved_adapter(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

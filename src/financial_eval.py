@@ -2,6 +2,7 @@ import csv
 import hashlib
 import json
 import math
+import os
 import re
 import time
 import unicodedata
@@ -276,7 +277,20 @@ def make_tasks(suite_path):
     return [text, qa]
 
 
-def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, device="cuda"):
+EVAL_DTYPES = ("auto", "float32", "bfloat16")
+
+
+def resolve_eval_dtype(requested, automatic):
+    """``auto`` keeps device_settings' choice (BF16 on BF16-capable CUDA, else FP32)."""
+    if requested in (None, "auto"):
+        return automatic
+    if requested not in EVAL_DTYPES:
+        raise ValueError(f"Evaluation dtype must be one of {EVAL_DTYPES}.")
+    import torch
+    return getattr(torch, requested)
+
+
+def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, device="cuda", dtype="auto"):
     from importlib.metadata import distributions
 
     import torch
@@ -294,7 +308,12 @@ def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, devic
         qa_summary,
     )
 
-    device, _, dtype = device_settings(device, "none")
+    device, _, automatic_dtype = device_settings(device, "none")
+    dtype = resolve_eval_dtype(dtype, automatic_dtype)
+    if device == "cuda" and dtype == torch.float32:
+        # Keep FP32 matmuls in true FP32 on Ampere/Hopper so results match FP32-only GPUs (e.g. Tesla P4).
+        torch.backends.cuda.matmul.allow_tf32 = False
+        torch.backends.cudnn.allow_tf32 = False
     suite = json.loads(Path(suite_path).read_text())
     audit_suite(suite, excluded)
     digest = suite_digest(suite)
@@ -316,6 +335,8 @@ def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, devic
                   "uncertainty": {"accuracy": "Wilson 95%", "paired_change": "paired question bootstrap 95%", "seed": 42, "resamples": 10000},
                   "purpose": suite["purpose"], "runs": runs, "max_length": max_length,
                   "dtype": str(dtype), "quantization": "none", "device": device,
+                  "tf32": {"matmul": bool(torch.backends.cuda.matmul.allow_tf32),
+                           "cublas_override_env": os.environ.get("TORCH_ALLOW_TF32_CUBLAS_OVERRIDE")},
                   "gpu": torch.cuda.get_device_name(0) if device == "cuda" else device,
                   "note": "Qwen QLoRA adapter evaluated on an unquantized base; differs from its notebook's NF4 baseline."}
     (output / "evaluation_config.json").write_text(json.dumps(freeze, indent=2))

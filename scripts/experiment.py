@@ -53,6 +53,8 @@ def main(argv=None):
             sub.add_argument("--device", choices=["auto", "mps", "cuda", "cpu"], default="auto")
             sub.add_argument("--context", type=int)
             sub.add_argument('--checkpoint', choices=['best', 'final'], default='final')
+            sub.add_argument('--dtype', choices=['auto', 'float32', 'bfloat16'], default='auto',
+                             help='Evaluation weights dtype; auto = BF16 on BF16-capable CUDA, else FP32.')
             sub.add_argument('--suite', help='Candidate frozen suite.json; audited against every listed experiment.')
             sub.add_argument('--compare-experiments', nargs='+', help='Other experiments included in the union overlap audit.')
         elif command == 'audit-suite':
@@ -113,7 +115,7 @@ def main(argv=None):
             if args.context is not None and args.context < 1:
                 raise ValueError("Context must be positive.")
             experiment.evaluate(args.models, args.device, args.context, checkpoint=args.checkpoint,
-                                suite=args.suite, compare_experiments=args.compare_experiments)
+                                suite=args.suite, compare_experiments=args.compare_experiments, dtype=args.dtype)
     except (OSError, ValueError, KeyError, RuntimeError) as error:
         parser.exit(1, f"Error: {error}\n")
 

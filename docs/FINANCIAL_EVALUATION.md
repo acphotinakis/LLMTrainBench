@@ -131,6 +131,41 @@ for size in small medium large; do
 done
 ```
 
+### Restricting a suite to financial sources
+
+`build_suite.py` takes rows in Parquet shard order, so without a filter one shard can
+fill the whole suite (`cloud_common_v1`'s 1,000 passages are all
+`high_quality_english_sentences`). Pass `--sources` with raw `dataset` labels to use
+only those rows; documents and questions are split evenly across the listed sources
+and the suite records them (`"sources"`), which `audit_suite` enforces. Omitting
+`--sources` reproduces earlier suites exactly.
+
+```bash
+uv run python scripts/build_suite.py \
+  --experiments cloud_financial_small_v1 cloud_financial_medium_v1 cloud_financial_large_v1 \
+  --parquet-dir data/financial-english-source-corpus/raw \
+  --output-dir llm_flow_evaluation/suites/financial_union_v2 \
+  --documents 1000 --questions 500 --scan-rows 2400000 --sources 10k bloomberg_financial_news
+```
+
+### Evaluating on another machine (e.g. GH200)
+
+Experiments record absolute paths from the machine that trained them. Set
+`LLM_FLOW_SOURCE_ROOT` to that recorded checkout root (for these experiments
+`/home/stu5/s0/acp7795/Documents/llm_flow`) and the registry and definition are read
+with those paths mapped onto the current checkout. Files are not rewritten, so
+fingerprints still match; registry writes (train/select/register/prune) are refused
+while it is set. Copy `experiments/` (including run weights and `data/sample.json`) and
+the raw Parquet shards unchanged; the shard fingerprint must match training.
+
+`--dtype auto` (default) evaluates PEFT models in BF16 on BF16-capable CUDA, while the
+P4 run and scratch models use FP32. Use `--dtype float32` to keep the FP32 protocol;
+TF32 matmuls are then disabled (also set `TORCH_ALLOW_TF32_CUBLAS_OVERRIDE=0` in NGC
+containers). `scripts/run_eval_fix.sh` wraps prefetching (`prefetch`), the financial
+suite (`suite`), and evaluation of all three tiers on one or two GPUs (`eval`);
+`requirements-eval.txt` pins the P4 evaluation environment except platform-specific
+packages.
+
 The union audit is repeated and snapshotted into each evaluation. Neither training
 data nor the original suite is replaced. For future sampling, bootstrap suites
 under `llm_flow_evaluation/suites/` are automatically included in preparation
