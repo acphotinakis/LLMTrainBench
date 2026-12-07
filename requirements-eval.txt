@@ -1,7 +1,8 @@
 # Evaluation environment pinned from the Tesla P4 run's requirements_freeze.txt.
 # Install a CUDA-enabled torch for your platform first (GH200 is aarch64: use your cluster's
-# PyTorch module/NGC container, ideally torch 2.6.x). torch, triton, nvidia-* and bitsandbytes
+# PyTorch module, an NGC container, or a CUDA wheel). torch, triton, nvidia-* and bitsandbytes
 # are omitted because they are platform-specific; evaluation does not use bitsandbytes.
+# pip/setuptools/wheel are environment tooling, and sympy is left to whichever torch is installed.
 DataProperty==1.1.1
 Jinja2==3.1.6
 MarkupSafe==3.0.4
@@ -52,7 +53,6 @@ lxml==6.2.1
 markdown-it-py==4.2.0
 mbstrdecoder==1.1.5
 mdurl==0.1.2
-more-itertools==10.8.0
 more-itertools==11.2.1
 mpmath==1.3.0
 multidict==7.1.0
@@ -62,12 +62,10 @@ networkx==3.6.1
 nltk==3.10.4
 numpy==2.4.6
 packaging==26.3
-packaging==26.3
 pandas==3.0.6
 pathvalidate==3.3.1
 peft==0.22.0
 pillow==13.0.0
-pip==24.0
 platformdirs==4.4.0
 portalocker==4.4.2
 propcache==0.5.4
@@ -89,13 +87,11 @@ sacrebleu==2.6.0
 safetensors==0.8.0
 scikit-learn==1.9.1
 scipy==1.17.1
-setuptools==84.2.1
 shellingham==1.5.4
 six==1.17.0
 sqlitedict==2.1.0
 starlette==1.10.0
 streamlit==1.68.0
-sympy==1.13.1
 tabledata==1.3.5
 tabulate==0.10.0
 tcolorpy==0.1.7
@@ -114,7 +110,6 @@ uvicorn==0.55.0
 wadler_lindig==0.1.8
 watchdog==7.1.1
 websockets==17.4
-wheel==0.46.3
 word2number==1.1
 xxhash==4.0.2
 yarl==1.25.1
