@@ -160,10 +160,11 @@ pyproject.toml
 !/experiments/*/evaluations/eval_*/results/training_summary.json
 !/experiments/*/evaluations/eval_*/results/requirements_freeze.txt
 
-# Per-model aggregate diagnostics only; samples and harness dumps contain text.
+# Per-model aggregate diagnostics and sample outputs.
 !/experiments/*/evaluations/eval_*/results/*/
 /experiments/*/evaluations/eval_*/results/*/*
 !/experiments/*/evaluations/eval_*/results/*/qa_analysis.json
+!/experiments/*/evaluations/eval_*/results/*/samples.jsonl
 
 # Full sharing bundles stay out of Git.
 /exports/
