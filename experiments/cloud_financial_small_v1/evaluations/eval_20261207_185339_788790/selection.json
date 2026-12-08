@@ -1,0 +1,235 @@
+{
+  "experiment": "cloud_financial_small_v1",
+  "created": "20261207_185338_676037",
+  "selected_runs": {
+    "qwen05b": {
+      "attempt": "attempt_002",
+      "path": "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_small_v1/runs/qwen05b/attempt_002"
+    },
+    "qwen": {
+      "attempt": "attempt_001",
+      "path": "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_small_v1/runs/qwen/attempt_001"
+    },
+    "pythia": {
+      "attempt": "attempt_001",
+      "path": "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_small_v1/runs/pythia/attempt_001"
+    },
+    "smollm2": {
+      "attempt": "attempt_001",
+      "path": "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_small_v1/runs/smollm2/attempt_001"
+    },
+    "scratch": {
+      "attempt": "attempt_001",
+      "path": "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_small_v1/runs/scratch/attempt_001"
+    }
+  },
+  "selection_reasons": {
+    "qwen05b": {
+      "method": "first_success",
+      "attempt": "attempt_002",
+      "selected": "20261206_021945_613919"
+    },
+    "qwen": {
+      "method": "first_success",
+      "attempt": "attempt_001",
+      "selected": "20261206_022346_348580"
+    },
+    "pythia": {
+      "method": "first_success",
+      "attempt": "attempt_001",
+      "selected": "20261206_022519_895579"
+    },
+    "smollm2": {
+      "method": "first_success",
+      "attempt": "attempt_001",
+      "selected": "20261206_022710_974743"
+    },
+    "scratch": {
+      "method": "first_success",
+      "attempt": "attempt_001",
+      "selected": "20261206_023046_875446"
+    }
+  },
+  "sample_sha256": "452a142f4468145dab818a3e60d1bf3c130ccd9a10c3dbf622fece5d160f6325",
+  "suite_sha256": "1833f3c1d870918df1e8aaadffe4bd25f3b87188c799f3d3ac0e642a32d3bb5c",
+  "experiment_sha256": "4e47721c9b6304916591c68d2fe2aa1598a5e01355cc37e878db4095c2337b14",
+  "device": "cuda",
+  "context": 512,
+  "checkpoint_choice": "final",
+  "shared_suite_audit": {
+    "schema_version": 1,
+    "suite_sha256": "1833f3c1d870918df1e8aaadffe4bd25f3b87188c799f3d3ac0e642a32d3bb5c",
+    "protocol_id": "financial_amount_v2",
+    "participants": [
+      {
+        "experiment": "cloud_financial_small_v1",
+        "sample_sha256": "452a142f4468145dab818a3e60d1bf3c130ccd9a10c3dbf622fece5d160f6325",
+        "manifest_sha256": {
+          "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_small_v1/runs/qwen05b/attempt_001/split_manifest.json": "299ddb073afc961e4f024a1d60e0098d208ed5580623ce378f9ca197bc160380",
+          "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_small_v1/runs/qwen05b/attempt_002/split_manifest.json": "299ddb073afc961e4f024a1d60e0098d208ed5580623ce378f9ca197bc160380",
+          "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_small_v1/runs/qwen/attempt_001/split_manifest.json": "299ddb073afc961e4f024a1d60e0098d208ed5580623ce378f9ca197bc160380",
+          "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_small_v1/runs/pythia/attempt_001/split_manifest.json": "299ddb073afc961e4f024a1d60e0098d208ed5580623ce378f9ca197bc160380",
+          "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_small_v1/runs/smollm2/attempt_001/split_manifest.json": "299ddb073afc961e4f024a1d60e0098d208ed5580623ce378f9ca197bc160380",
+          "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_small_v1/runs/scratch/attempt_001/split_manifest.json": "299ddb073afc961e4f024a1d60e0098d208ed5580623ce378f9ca197bc160380"
+        }
+      },
+      {
+        "experiment": "cloud_financial_medium_v1",
+        "sample_sha256": "c2cd3b3fcd6a2b81d6cdedefc7fceba55359fa344cba3eb451886bd4ba9a27c3",
+        "manifest_sha256": {
+          "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_medium_v1/runs/qwen05b/attempt_001/split_manifest.json": "81a3bc5bb03459f8da47b12e9c653968ffa80cea25b22562d0bb68bf2065a1c4",
+          "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_medium_v1/runs/qwen/attempt_001/split_manifest.json": "81a3bc5bb03459f8da47b12e9c653968ffa80cea25b22562d0bb68bf2065a1c4",
+          "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_medium_v1/runs/pythia/attempt_001/split_manifest.json": "81a3bc5bb03459f8da47b12e9c653968ffa80cea25b22562d0bb68bf2065a1c4",
+          "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_medium_v1/runs/smollm2/attempt_001/split_manifest.json": "81a3bc5bb03459f8da47b12e9c653968ffa80cea25b22562d0bb68bf2065a1c4",
+          "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_medium_v1/runs/scratch/attempt_001/split_manifest.json": "81a3bc5bb03459f8da47b12e9c653968ffa80cea25b22562d0bb68bf2065a1c4"
+        }
+      },
+      {
+        "experiment": "cloud_financial_large_v1",
+        "sample_sha256": "72857ce0c4b365faaf495bfcc53fe9616380e0dd80076c88d96a9cbf1ea39c50",
+        "manifest_sha256": {
+          "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_large_v1/runs/qwen05b/attempt_001/split_manifest.json": "550a02fafe6c5af9be10c39147673e0b0f7be23b787a66765e14b84440171cf8",
+          "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_large_v1/runs/qwen/attempt_001/split_manifest.json": "550a02fafe6c5af9be10c39147673e0b0f7be23b787a66765e14b84440171cf8",
+          "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_large_v1/runs/pythia/attempt_001/split_manifest.json": "550a02fafe6c5af9be10c39147673e0b0f7be23b787a66765e14b84440171cf8",
+          "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_large_v1/runs/smollm2/attempt_001/split_manifest.json": "550a02fafe6c5af9be10c39147673e0b0f7be23b787a66765e14b84440171cf8",
+          "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_large_v1/runs/scratch/attempt_001/split_manifest.json": "550a02fafe6c5af9be10c39147673e0b0f7be23b787a66765e14b84440171cf8",
+          "/home/akm1864/LLMTrainBench/LLMTrainBench/experiments/cloud_financial_large_v1/runs/scratch/attempt_002/split_manifest.json": "550a02fafe6c5af9be10c39147673e0b0f7be23b787a66765e14b84440171cf8"
+        }
+      }
+    ],
+    "excluded_document_count": 300000,
+    "excluded_hashes_sha256": "2e666092684484f874c0605e3692fab88c2edeb45a1cb5a777b365fe66a592d9",
+    "scope": "Exact document hashes across every listed sample and saved training/validation split; no near-duplicate guarantee."
+  },
+  "dtype": "float32",
+  "checkpoints": {
+    "qwen05b": {
+      "path": "adapter",
+      "step": 50,
+      "validation_loss": 2.9710874557495117,
+      "token_counts": {
+        "training_input_tokens": 512000,
+        "supervised_targets": 511000,
+        "optimizer_steps": 50
+      },
+      "reason": "legacy_final_weights; best evidence unavailable",
+      "choice": "final",
+      "validation_protocol": null,
+      "validation_protocol_id": null
+    },
+    "qwen": {
+      "path": "adapter",
+      "step": 50,
+      "validation_loss": 2.7668685913085938,
+      "token_counts": {
+        "training_input_tokens": 512000,
+        "supervised_targets": 511000,
+        "optimizer_steps": 50
+      },
+      "reason": "legacy_final_weights; best evidence unavailable",
+      "choice": "final",
+      "validation_protocol": null,
+      "validation_protocol_id": null
+    },
+    "pythia": {
+      "path": "adapter",
+      "step": 50,
+      "validation_loss": 3.339559316635132,
+      "token_counts": {
+        "training_input_tokens": 512000,
+        "supervised_targets": 511000,
+        "optimizer_steps": 50
+      },
+      "reason": "legacy_final_weights; best evidence unavailable",
+      "choice": "final",
+      "validation_protocol": null,
+      "validation_protocol_id": null
+    },
+    "smollm2": {
+      "path": "adapter",
+      "step": 50,
+      "validation_loss": 3.3514344692230225,
+      "token_counts": {
+        "training_input_tokens": 512000,
+        "supervised_targets": 511000,
+        "optimizer_steps": 50
+      },
+      "reason": "legacy_final_weights; best evidence unavailable",
+      "choice": "final",
+      "validation_protocol": null,
+      "validation_protocol_id": null
+    },
+    "scratch": {
+      "path": "model/model.pt",
+      "step": 1000,
+      "validation_loss": 11.219880237579346,
+      "token_counts": {
+        "training_input_tokens": 40960000,
+        "supervised_targets": 40960000,
+        "optimizer_steps": 1000
+      },
+      "reason": "legacy_final_weights; best evidence unavailable",
+      "choice": "final",
+      "validation_protocol": null,
+      "validation_protocol_id": null
+    }
+  },
+  "artifact_sha256": {
+    "qwen05b": {
+      "adapter/README.md": "70ac73b3e07c690a1fbcfe64cec1348cc0bd2c719484430f2964fc59f86eef4b",
+      "adapter/adapter_config.json": "fd5d434ea0ce3dd7c86a6b984ef260d7995f8262f86b489f59f0baa9377b2b3f",
+      "adapter/adapter_model.safetensors": "21cdf8bd443b60fd869d69947973730e9219fe40a6ff76507bef0e64cd5eb4fb",
+      "adapter/chat_template.jinja": "44d5f08f3f72b837eaad09f13a54c1f9f4eb58d75240334548b7fd52a5437fa5",
+      "adapter/run_config.json": "c45efb55115a319e0fa98e64bb48a8b00db7cbf88d8513c04a7376e02455e834",
+      "adapter/tokenizer.json": "3fd169731d2cbde95e10bf356d66d5997fd885dd8dbb6fb4684da3f23b2585d8",
+      "adapter/tokenizer_config.json": "ddb9f850ca6559a928bb25d511f72e3c6eff81395334a4e0eeec670448333d09",
+      "adapter/training_args.bin": "72bd71e8ce55565e5f5c754ca5884d16148689df1cc09b52784062ae228130a3",
+      "run_config.json": "c45efb55115a319e0fa98e64bb48a8b00db7cbf88d8513c04a7376e02455e834",
+      "split_manifest.json": "299ddb073afc961e4f024a1d60e0098d208ed5580623ce378f9ca197bc160380"
+    },
+    "qwen": {
+      "adapter/README.md": "c08355cbf52165af77bbf8e1aa205d2013147330ed5f14300ceb821e1f32cbd9",
+      "adapter/adapter_config.json": "971c7f47ceeb9194c85a29735abe5294a966d37484321132b7773d343c6e271e",
+      "adapter/adapter_model.safetensors": "6fb99d9466825feba7554fb80ae76069c1305b27d81b371f85df84aed10cb46b",
+      "adapter/chat_template.jinja": "44d5f08f3f72b837eaad09f13a54c1f9f4eb58d75240334548b7fd52a5437fa5",
+      "adapter/run_config.json": "ec1a4503b427f122b9862809e81d25ebe30c59b1b3b88427dbe220610faaf8cf",
+      "adapter/tokenizer.json": "3fd169731d2cbde95e10bf356d66d5997fd885dd8dbb6fb4684da3f23b2585d8",
+      "adapter/tokenizer_config.json": "ddb9f850ca6559a928bb25d511f72e3c6eff81395334a4e0eeec670448333d09",
+      "adapter/training_args.bin": "02a25589c4866f8cc8467f415c1df7f172562ff817e49ab80b40c54da44c19c5",
+      "run_config.json": "ec1a4503b427f122b9862809e81d25ebe30c59b1b3b88427dbe220610faaf8cf",
+      "split_manifest.json": "299ddb073afc961e4f024a1d60e0098d208ed5580623ce378f9ca197bc160380"
+    },
+    "pythia": {
+      "adapter/README.md": "767f0388ac500aab6cb2941ec29c9e56716e4e881f6a67dd549b0ce4cca5a722",
+      "adapter/adapter_config.json": "449aed4ebc8860864f1be4ab5f97df68496917f26fec4ac8ce0ae2457b3492a5",
+      "adapter/adapter_model.safetensors": "0747f13a64a7f3729e3a22667488417e67a36e3ad9b95c9c686240e45f86fd1a",
+      "adapter/run_config.json": "d6c989356568bc332ddd65976db11717ca08e12438d85109f8c6bd3f581b44b2",
+      "adapter/tokenizer.json": "0c285b82851d39be7333193b44c676298523a0cdb86719e4fbc390b48e518c8a",
+      "adapter/tokenizer_config.json": "f6013726b45b541b3c2d0d8a9fb2e1aa7011aad7985b02b42ce8d154136bed26",
+      "adapter/training_args.bin": "b97b63c333f53e6dec4f7a351bbe62e4ef93dcd668b1585ebb7d77e783e66989",
+      "run_config.json": "d6c989356568bc332ddd65976db11717ca08e12438d85109f8c6bd3f581b44b2",
+      "split_manifest.json": "299ddb073afc961e4f024a1d60e0098d208ed5580623ce378f9ca197bc160380"
+    },
+    "smollm2": {
+      "adapter/README.md": "ed7d1db9658f03bd68234ed25cf32b6421158f22f4db2285fbf255ce0edf3c17",
+      "adapter/adapter_config.json": "b6135d034abe457693e2567773e3a101f45ae3719ca4554646ac53c083312e6b",
+      "adapter/adapter_model.safetensors": "c5830a28bcf7a6349918ca375b9ed8a04dea1207b6ea33e04d7c9db2cc361c38",
+      "adapter/run_config.json": "d3add3660e6566e31f60a8ee60b1b9b9d67eaac461f07e23b1ed49523d60ecc8",
+      "adapter/tokenizer.json": "bf346d64f6f0fbcefb4c1b6928a98241467dff36c6fbae5fe1785c4ff90667f4",
+      "adapter/tokenizer_config.json": "9e72c8cc1678afe33c1075252443b80211311361354a7f68e6d8748bc119a115",
+      "adapter/training_args.bin": "e5e3956590157753ebd0ff9593b54850fa8132a71a68ab9b6e81319afb0bb8b1",
+      "run_config.json": "d3add3660e6566e31f60a8ee60b1b9b9d67eaac461f07e23b1ed49523d60ecc8",
+      "split_manifest.json": "299ddb073afc961e4f024a1d60e0098d208ed5580623ce378f9ca197bc160380"
+    },
+    "scratch": {
+      "model/config.json": "2cc7d881840152d832147179168981481a0b429f978df6ba131e1d8e510a9dd3",
+      "model/initial_model.pt": "0b14a18fc3a95139ff6e36efcee819513922fa2c555c6fa22e8418633cbc6514",
+      "model/model.pt": "cb8d642115cdce351d416d1d956cd3a49efb5a59c8263f994073fb039c4f4fbf",
+      "model/run_config.json": "9c043fb3ce4dedea1085a248060ebd9133936ef90c4ea5645c0b035c5e69f423",
+      "model/tokenizer_spec.json": "e70e5476793cba78e996e53c1be4cc060ca1bd2a12c8c8f88cc4857a9aaa68d1",
+      "run_config.json": "9c043fb3ce4dedea1085a248060ebd9133936ef90c4ea5645c0b035c5e69f423",
+      "split_manifest.json": "299ddb073afc961e4f024a1d60e0098d208ed5580623ce378f9ca197bc160380"
+    }
+  },
+  "training_suite_sha256": "10aecc029b30fb79c70ad54e137774e4a7bf85289f5c439ec28e2f00ec74d488"
+}

@@ -18,6 +18,7 @@ from src.run_retention import validation_summary
 from src.training_data import evaluation_exclusions, load_sample
 
 ROOT = Path(__file__).resolve().parents[1]
+SOURCE_ROOT_ENV = "LLM_FLOW_SOURCE_ROOT"
 MODELS = {"scratch": None, "qwen": "qwen25_15b", "qwen05b": "qwen25_05b",
           "pythia": "pythia_410m", "smollm2": "smollm2_360m"}
 
@@ -28,6 +29,30 @@ def stamp():
 
 def read(path):
     return json.loads(Path(path).read_text())
+
+
+def relocate(value, source_root=None, target_root=ROOT):
+    """Map absolute paths recorded under another machine's checkout onto this one.
+
+    Experiments record absolute paths (e.g. ``/home/<user>/llm_flow/experiments/...``). Set
+    ``LLM_FLOW_SOURCE_ROOT`` to that recorded checkout root to evaluate the same experiments from a
+    different machine; files on disk are never rewritten, so their fingerprints stay valid.
+    """
+    source_root = os.environ.get(SOURCE_ROOT_ENV) if source_root is None else source_root
+    if not source_root:
+        return value
+    source, target = str(Path(source_root)), str(Path(target_root))
+
+    def convert(item):
+        if isinstance(item, str) and (item == source or item.startswith(source + "/")):
+            return target + item[len(source):]
+        if isinstance(item, dict):
+            return {key: convert(entry) for key, entry in item.items()}
+        if isinstance(item, list):
+            return [convert(entry) for entry in item]
+        return item
+
+    return convert(value)
 
 
 def fingerprint(path):
@@ -94,10 +119,16 @@ class Experiment:
         self.path = Path(directory).resolve() if directory else ROOT / "experiments" / name
 
     def definition(self):
-        return read(self.path / "experiment.json")
+        return relocate(read(self.path / "experiment.json"))
 
     def registry(self):
-        return read(self.path / "registry.json")
+        return relocate(read(self.path / "registry.json"))
+
+    def _write_registry(self, registry):
+        if os.environ.get(SOURCE_ROOT_ENV):
+            raise ValueError(f"{SOURCE_ROOT_ENV} is set: registry paths are relocated for evaluation only; "
+                             "unset it before training, selecting, registering, or pruning.")
+        write_json(self.path / "registry.json", registry)
 
     def create(self, size="medium", models=None, smoke=False, parquet_dir=None):
         models = models if models is not None else ["scratch", "qwen", "pythia", "smollm2"]
@@ -235,7 +266,7 @@ class Experiment:
             write_json(config_path, config)
             attempts[attempt] = {"status": "running", "path": str(self.path / "runs" / model / attempt),
                                  "created": stamp(), "config_path": str(config_path), "nproc": nproc}
-            write_json(self.path / "registry.json", registry)
+            self._write_registry(registry)
         return attempt
 
     def validate_run(self, model, path):
@@ -264,7 +295,7 @@ class Experiment:
             if status == "complete" and model not in registry["selected_runs"]:
                 registry["selected_runs"][model] = attempt
                 registry.setdefault("selection_reasons", {})[model] = {"method": "first_success", "attempt": attempt, "selected": stamp()}
-            write_json(self.path / "registry.json", registry)
+            self._write_registry(registry)
 
     def checkpoint(self, model, entry):
         from src.checkpoint import load_checkpoint
@@ -388,7 +419,7 @@ class Experiment:
                             current = registry["runs"][model][attempt]
                             current.setdefault("resume_history", []).append({"time": stamp(), "checkpoint": str(checkpoint), "previous_status": current["status"]})
                             current.update(status="running", error=None)
-                            write_json(self.path / "registry.json", registry)
+                            self._write_registry(registry)
                         break
                     if resume:
                         raise ValueError("No complete checkpoint is available for this attempt.")
@@ -419,7 +450,7 @@ class Experiment:
             self.validate_run(model, entry["path"])
             registry["selected_runs"][model] = attempt
             registry.setdefault("selection_reasons", {})[model] = {"method": "manual", "attempt": attempt, "selected": stamp()}
-            write_json(self.path / "registry.json", registry)
+            self._write_registry(registry)
 
     def register(self, model, path):
         """Import an existing completed run using this experiment's exact sample."""
@@ -435,7 +466,7 @@ class Experiment:
         with exclusive(self.path / ".registry.lock"):
             registry = self.registry()
             registry["runs"][model][attempt]["path"] = str(path)
-            write_json(self.path / "registry.json", registry)
+            self._write_registry(registry)
         self.finish(model, attempt, "complete")
         return attempt
 
@@ -489,7 +520,7 @@ class Experiment:
             registry = self.registry()
             registry["selected_runs"][model] = best["attempt"]
             registry.setdefault("selection_reasons", {})[model] = {"method": "validation_loss", **best, "selected": stamp()}
-            write_json(self.path / "registry.json", registry)
+            self._write_registry(registry)
             return best["attempt"]
 
     def referenced_paths(self, include_selected=True):
@@ -557,18 +588,19 @@ class Experiment:
                 entry = registry["runs"][model][attempt]
                 # Preserve a tombstone before deleting owned artifacts; never follow external paths.
                 entry.update(status="pruning", validation=validation_by_attempt[attempt], prune_plan=plan_id)
-                write_json(self.path / "registry.json", registry)
+                self._write_registry(registry)
                 try:
                     shutil.rmtree(entry["path"])
                     entry.update(status="pruned", pruned=stamp(), prune_reason="outside retained validation top runs")
                 except OSError as error:
                     entry.update(status="prune_failed", error=str(error))
-                    write_json(self.path / "registry.json", registry)
+                    self._write_registry(registry)
                     raise
-                write_json(self.path / "registry.json", registry)
+                self._write_registry(registry)
             return plan
 
-    def evaluate(self, models=None, device="auto", context=None, checkpoint='final', suite=None, compare_experiments=None):
+    def evaluate(self, models=None, device="auto", context=None, checkpoint='final', suite=None, compare_experiments=None,
+                 dtype="auto"):
         if context is not None and context < 1:
             raise ValueError("Context must be positive.")
         with preservation_lock(), exclusive(self.path / ".registry.lock"):
@@ -587,7 +619,7 @@ class Experiment:
             snapshot = {"experiment": self.name, "created": stamp(), "selected_runs": selected,
                         "selection_reasons": {model: self.registry().get("selection_reasons", {}).get(model) for model in selected},
                         **prepared, "device": device, "context": context or self.definition()["evaluation_context"],
-                        'checkpoint_choice': checkpoint, 'shared_suite_audit': shared_audit,
+                        'checkpoint_choice': checkpoint, 'shared_suite_audit': shared_audit, 'dtype': dtype,
                         'checkpoints': {r['label']: r.get('selected_checkpoint') for r in runs},
                         "experiment_sha256": fingerprint(self.path / "experiment.json"), "artifact_sha256": {}}
             if shared_audit:
@@ -616,7 +648,7 @@ class Experiment:
             print("Evaluating selected attempts:", json.dumps(selected, indent=2), flush=True)
         try:
             evaluate_runs(runs, output / "suite.json", output / "results", excluded,
-                          snapshot["context"], device)
+                          snapshot["context"], device, dtype=dtype)
             for model, files in snapshot["artifact_sha256"].items():
                 for filename, digest in files.items():
                     if fingerprint(Path(manifest[model]) / filename) != digest:

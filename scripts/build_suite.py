@@ -27,7 +27,7 @@ def local_parquet_rows(directory, expected_revision):
     return parquet_rows(directory, seed=1729, buffer_size=10000)
 
 
-def freeze_suite(rows, excluded, dataset_sha, destination, documents=20, questions=20):
+def freeze_suite(rows, excluded, dataset_sha, destination, documents=20, questions=20, sources=None):
     destination = Path(destination)
     if destination.exists():
         suite = json.loads((destination / "suite.json").read_text())
@@ -37,9 +37,11 @@ def freeze_suite(rows, excluded, dataset_sha, destination, documents=20, questio
         if (suite["dataset_sha"] != dataset_sha or len(suite["documents"]) != documents
                 or len(suite["questions"]) != questions):
             raise ValueError("Suite revision/counts differ; choose a new destination.")
+        if suite.get("sources") != (sorted(set(sources)) if sources is not None else None):
+            raise ValueError("Suite sources differ; choose a new destination.")
         audit_suite(suite, excluded)
         return destination / "suite.json"
-    suite = build_suite(rows, excluded, dataset_sha, documents, questions)
+    suite = build_suite(rows, excluded, dataset_sha, documents, questions, sources=sources)
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix=".suite-", dir=destination.parent))
     try:
@@ -69,6 +71,9 @@ def main(argv=None):
     parser.add_argument("--documents", type=int, default=20)
     parser.add_argument("--questions", type=int, default=20)
     parser.add_argument("--scan-rows", type=int, default=100000)
+    parser.add_argument("--sources", nargs="+", default=None,
+                        help="Only use rows whose raw 'dataset' label is listed (e.g. 10k bloomberg_financial_news); "
+                             "documents and questions are split evenly across them.")
     apply_json_defaults(parser, argv)
     args = parser.parse_args(argv)
     if sum(bool(value) for value in (args.runs, args.bootstrap, args.experiments)) != 1:
@@ -120,7 +125,7 @@ def main(argv=None):
         rows = load_dataset(runs[0]["dataset_id"], revision=dataset_sha, split="train", streaming=True)
         rows = rows.shuffle(seed=1729, buffer_size=10000)
     path = freeze_suite(itertools.islice(rows, args.scan_rows), excluded, dataset_sha,
-                        args.output_dir, args.documents, args.questions)
+                        args.output_dir, args.documents, args.questions, args.sources)
     print("Frozen suite:", path)
 
 

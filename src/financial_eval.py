@@ -2,9 +2,11 @@ import csv
 import hashlib
 import json
 import math
+import os
 import re
 import time
 import unicodedata
+from collections import Counter
 from decimal import Decimal
 from pathlib import Path
 
@@ -115,12 +117,36 @@ def load_runs(run_dirs, checkpoint='final'):
     return runs, excluded
 
 
-def build_suite(rows, excluded, dataset_sha, document_count=200, question_count=20):
+def _split_quota(count, labels):
+    """Split ``count`` evenly over sorted ``labels``; the first ``count % n`` labels get one extra."""
+    base, extra = divmod(count, len(labels))
+    return {label: base + (index < extra) for index, label in enumerate(labels)}
+
+
+def build_suite(rows, excluded, dataset_sha, document_count=200, question_count=20, sources=None):
+    """Freeze held-out passages and literal amount questions from ``rows``.
+
+    With ``sources`` (raw ``dataset`` labels such as ``10k``), only rows from those sources are
+    used and documents/questions are split evenly across them, so one shard cannot fill the suite.
+    Without it the original first-come behavior, and so every existing suite digest, is unchanged.
+    """
     if not 1 <= question_count <= document_count:
         raise ValueError("Require 1 <= question_count <= document_count.")
+    quotas = None
+    if sources is not None:
+        labels = sorted({str(source) for source in sources})
+        if not labels:
+            raise ValueError("sources must name at least one source label.")
+        if document_count < len(labels):
+            raise ValueError("Need at least one document per requested source.")
+        quotas = (_split_quota(document_count, labels), _split_quota(question_count, labels))
     documents, questions, seen = [], [], set()
+    doc_counts, question_counts = Counter(), Counter()
     for row in rows:
         if not isinstance(row.get("source"), str):
+            continue
+        label = str(row.get("dataset", "unknown"))
+        if quotas is not None and label not in quotas[0]:
             continue
         full = normalize_text(row["source"])
         capped = full[:32768].strip()
@@ -130,28 +156,40 @@ def build_suite(rows, excluded, dataset_sha, document_count=200, question_count=
         seen.add(digest)
         passage = capped[:1200].strip()
         match = MONEY.search(passage)
-        if not match and document_count - len(documents) <= question_count - len(questions):
+        if quotas is None:
+            docs_left = document_count - len(documents)
+            questions_left = question_count - len(questions)
+        else:
+            docs_left = quotas[0][label] - doc_counts[label]
+            questions_left = quotas[1][label] - question_counts[label]
+        if docs_left <= 0 or (not match and docs_left <= questions_left):
             continue
         document_id = f"financial_{len(documents):04d}"
-        document = {"id": document_id, "text": passage, "document_sha256": digest,
-                        "capped_document": capped, "passage_sha256": normalized_hash(passage),
-                        "source_label": str(row.get("dataset", "unknown")),
-                        "source_file": str(row.get("source_file", "")), "source_index": str(row.get("index", ""))}
-        if len(documents) < document_count:
-            documents.append(document)
-            if match and len(questions) < question_count:
-                questions.append({
-                    "id": f"amount_{len(questions):04d}", "document_id": document_id,
-                    "context": passage,
-                    "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
-                    "answers": [match.group(0)], "category": "literal_amount_extraction",
-                })
+        documents.append({"id": document_id, "text": passage, "document_sha256": digest,
+                          "capped_document": capped, "passage_sha256": normalized_hash(passage),
+                          "source_label": label,
+                          "source_file": str(row.get("source_file", "")), "source_index": str(row.get("index", ""))})
+        doc_counts[label] += 1
+        if match and questions_left > 0:
+            questions.append({
+                "id": f"amount_{len(questions):04d}", "document_id": document_id,
+                "context": passage,
+                "question": "What is the first dollar-denominated amount in the passage? Copy the amount including $ and any scale word. Return only the amount.",
+                "answers": [match.group(0)], "category": "literal_amount_extraction",
+            })
+            question_counts[label] += 1
         if len(documents) == document_count and len(questions) == question_count:
             break
     if len(documents) != document_count or len(questions) != question_count:
-        raise ValueError("Insufficient unseen passages with dollar amounts. Increase scan budget or choose a new suite.")
+        detail = ""
+        if quotas is not None:
+            detail = " Per source (documents, questions) found: " + json.dumps(
+                {label: [doc_counts[label], question_counts[label]] for label in quotas[0]})
+        raise ValueError("Insufficient unseen passages with dollar amounts. Increase scan budget or choose a new suite." + detail)
     suite = {"schema_version": 1, "dataset_sha": dataset_sha, "documents": documents,
                  "questions": questions, "purpose": "pilot", "reference_policy": "literal_first_dollar_amount"}
+    if quotas is not None:
+        suite["sources"] = sorted(quotas[0])
     audit_suite(suite, excluded)
     return suite
 
@@ -174,6 +212,8 @@ def audit_suite(suite, excluded):
             raise ValueError("Passage is not grounded in its source document.")
         if normalized_hash(doc["text"]) != doc["passage_sha256"]:
             raise ValueError("Passage content/hash mismatch.")
+        if suite.get("sources") is not None and doc.get("source_label") not in suite["sources"]:
+            raise ValueError("Document source is outside the suite's declared sources.")
         documents[doc["id"]] = doc
     question_ids = set()
     for question in suite["questions"]:
@@ -237,7 +277,20 @@ def make_tasks(suite_path):
     return [text, qa]
 
 
-def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, device="cuda"):
+EVAL_DTYPES = ("auto", "float32", "bfloat16")
+
+
+def resolve_eval_dtype(requested, automatic):
+    """``auto`` keeps device_settings' choice (BF16 on BF16-capable CUDA, else FP32)."""
+    if requested in (None, "auto"):
+        return automatic
+    if requested not in EVAL_DTYPES:
+        raise ValueError(f"Evaluation dtype must be one of {EVAL_DTYPES}.")
+    import torch
+    return getattr(torch, requested)
+
+
+def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, device="cuda", dtype="auto"):
     from importlib.metadata import distributions
 
     import torch
@@ -255,7 +308,12 @@ def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, devic
         qa_summary,
     )
 
-    device, _, dtype = device_settings(device, "none")
+    device, _, automatic_dtype = device_settings(device, "none")
+    dtype = resolve_eval_dtype(dtype, automatic_dtype)
+    if device == "cuda" and dtype == torch.float32:
+        # Keep FP32 matmuls in true FP32 on Ampere/Hopper so results match FP32-only GPUs (e.g. Tesla P4).
+        torch.backends.cuda.matmul.allow_tf32 = False
+        torch.backends.cudnn.allow_tf32 = False
     suite = json.loads(Path(suite_path).read_text())
     audit_suite(suite, excluded)
     digest = suite_digest(suite)
@@ -277,6 +335,8 @@ def evaluate_runs(runs, suite_path, output_dir, excluded, max_length=1024, devic
                   "uncertainty": {"accuracy": "Wilson 95%", "paired_change": "paired question bootstrap 95%", "seed": 42, "resamples": 10000},
                   "purpose": suite["purpose"], "runs": runs, "max_length": max_length,
                   "dtype": str(dtype), "quantization": "none", "device": device,
+                  "tf32": {"matmul": bool(torch.backends.cuda.matmul.allow_tf32),
+                           "cublas_override_env": os.environ.get("TORCH_ALLOW_TF32_CUBLAS_OVERRIDE")},
                   "gpu": torch.cuda.get_device_name(0) if device == "cuda" else device,
                   "note": "Qwen QLoRA adapter evaluated on an unquantized base; differs from its notebook's NF4 baseline."}
     (output / "evaluation_config.json").write_text(json.dumps(freeze, indent=2))

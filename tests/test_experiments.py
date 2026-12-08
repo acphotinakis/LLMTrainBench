@@ -99,6 +99,48 @@ class ExperimentTests(unittest.TestCase):
             self.assertCountEqual(statuses, ["complete", "failed"])
             self.assertEqual((output / "selection.json").read_bytes(), snapshot)
 
+    def test_relocated_paths_are_read_only_views(self):
+        import os
+
+        from src.experiments import SOURCE_ROOT_ENV, relocate
+
+        recorded = {"path": "/old/llm_flow/experiments/x/runs/qwen", "id": "Qwen/Qwen2.5-0.5B",
+                    "nested": ["/old/llm_flow", "/old/llm_flow_other/a"]}
+        self.assertEqual(relocate(recorded, "/old/llm_flow", "/new/root"),
+                         {"path": "/new/root/experiments/x/runs/qwen", "id": "Qwen/Qwen2.5-0.5B",
+                          "nested": ["/new/root", "/old/llm_flow_other/a"]})
+        with patch.object(self.exp, "validate_run"):
+            attempt = self.exp.reserve("qwen", {})
+        raw = (self.exp.path / "registry.json").read_bytes()
+        source = str(self.exp.path.parent)
+        with patch.dict(os.environ, {SOURCE_ROOT_ENV: source}):
+            moved = self.exp.registry()["runs"]["qwen"][attempt]["path"]
+            self.assertFalse(moved.startswith(source + "/"))
+            self.assertTrue(self.exp.definition()["data"]["sample"].endswith("financial_test/data/sample.json"))
+            with patch.object(self.exp, "validate_run"), self.assertRaisesRegex(ValueError, SOURCE_ROOT_ENV):
+                self.exp.finish("qwen", attempt, "complete")
+        self.assertEqual((self.exp.path / "registry.json").read_bytes(), raw)
+
+    def test_evaluation_dtype_is_forwarded_and_recorded(self):
+        from src.experiments import write_json
+
+        suite = self.exp.path / "suite"
+        write_json(suite / "suite.json", {"documents": [], "questions": []})
+        write_json(suite / "freeze.json", {"suite_sha256": "frozen"})
+        with patch.object(self.exp, "validate_run"), patch.object(
+            self.exp, "prepared", return_value={"sample_sha256": "sample", "suite_sha256": "frozen"}
+        ), patch("src.experiments.load_runs", return_value=([], set())), patch(
+            "src.experiments.audit_suite"
+        ), patch("src.experiments.evaluate_runs") as evaluator:
+            attempt = self.exp.reserve("qwen", {})
+            self.exp.finish("qwen", attempt, "complete")
+            path = Path(self.exp.registry()["runs"]["qwen"][attempt]["path"])
+            write_json(path / "run_config.json", {})
+            write_json(path / "split_manifest.json", {})
+            output = self.exp.evaluate(["qwen"], "cpu", dtype="float32")
+            self.assertEqual(evaluator.call_args.kwargs["dtype"], "float32")
+            self.assertEqual(json.loads((output / "selection.json").read_text())["dtype"], "float32")
+
     def test_locks_and_path_traversal(self):
         from src.experiments import exclusive
 

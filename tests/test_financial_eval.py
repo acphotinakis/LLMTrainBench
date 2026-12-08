@@ -83,6 +83,44 @@ class FinancialEvaluationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit_suite(suite, {suite["documents"][0]["document_sha256"]})
 
+    def test_sources_filter_and_balance_suite(self):
+        def rows(label, n):
+            return [{"source": f"{label} filing {i} reported revenue of ${i + 1} million. " * 4,
+                     "dataset": label, "index": i} for i in range(n)]
+        # General-English rows come first, as in the shard order that produced the old suite.
+        stream = rows("high_quality_english_sentences", 50) + rows("10k", 10) + rows("bloomberg_financial_news", 10)
+        suite = build_suite(stream, set(), "revision", 4, 2, sources=["bloomberg_financial_news", "10k"])
+        labels = [doc["source_label"] for doc in suite["documents"]]
+        self.assertEqual(sorted(labels), ["10k", "10k", "bloomberg_financial_news", "bloomberg_financial_news"])
+        by_id = {doc["id"]: doc["source_label"] for doc in suite["documents"]}
+        self.assertEqual(sorted(by_id[q["document_id"]] for q in suite["questions"]),
+                         ["10k", "bloomberg_financial_news"])
+        self.assertEqual(suite["sources"], ["10k", "bloomberg_financial_news"])
+        suite["documents"][0]["source_label"] = "high_quality_english_sentences"
+        with self.assertRaises(ValueError):
+            audit_suite(suite, set())
+        with self.assertRaises(ValueError):
+            build_suite(rows("10k", 10), set(), "revision", 4, 2, sources=["10k", "bloomberg_financial_news"])
+
+    def test_suite_without_sources_is_unchanged(self):
+        stream = [{"source": f"Firm {i} reported revenue of ${i + 1} million. " * 4,
+                   "dataset": "high_quality_english_sentences", "index": i} for i in range(5)]
+        suite = build_suite(stream, set(), "revision", 3, 2)
+        self.assertNotIn("sources", suite)
+        self.assertEqual([doc["id"] for doc in suite["documents"]],
+                         ["financial_0000", "financial_0001", "financial_0002"])
+
+    @unittest.skipUnless(__import__("importlib").util.find_spec("torch"), "requires torch")
+    def test_evaluation_dtype_override(self):
+        import torch
+
+        from src.financial_eval import resolve_eval_dtype
+
+        self.assertIs(resolve_eval_dtype("auto", torch.bfloat16), torch.bfloat16)
+        self.assertIs(resolve_eval_dtype("float32", torch.bfloat16), torch.float32)
+        with self.assertRaises(ValueError):
+            resolve_eval_dtype("float16", torch.float32)
+
     def test_run_loader_requires_manifest_and_saved_adapter(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

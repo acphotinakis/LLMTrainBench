@@ -1,0 +1,30 @@
+{
+  "acc": {
+    "accuracy": 0.236,
+    "ci95": [
+      0.20088129547155886,
+      0.27514435629214073
+    ]
+  },
+  "normalized_amount_accuracy": {
+    "accuracy": 0.76,
+    "ci95": [
+      0.7206732029933738,
+      0.7953621399666191
+    ]
+  },
+  "format_compliance": {
+    "accuracy": 0.282,
+    "ci95": [
+      0.2443364332272433,
+      0.32298777921399346
+    ]
+  },
+  "errors": {
+    "formatting_only": 262,
+    "correct": 118,
+    "malformed_response": 23,
+    "wrong_amount": 93,
+    "ambiguous_response": 4
+  }
+}
